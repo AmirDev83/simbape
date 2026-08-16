@@ -201,7 +201,7 @@ User cek halaman Kelola Level & kasih 3 feedback + 1 info penting:
 - **Trait baru `App\Livewire\Concerns\ChecksMenuAction`** (`app/Livewire/Concerns/ChecksMenuAction.php`) — method `izinkan(string $aksi)`/`tolakJikaTidakBoleh(string $aksi)`. Cocokkan `request()->route()->getName()` ke `menu.nama_rute` (**pola SAMA PERSIS** dgn `EnsureMenuAccess` middleware — 1 sumber logic, jangan reka ulang), baca `level_menu.{$aksi}` milik `level_id` user. Super Admin selalu bypass.
 - **Pola pemakaian WAJIB di komponen baru ke depan**: `use ChecksMenuAction;` di class, lalu di awal tiap method mutasi (`store()`/`delete()`/`toggleX()`/dst) — `if ($this->tolakJikaTidakBoleh('boleh_tambah')) { return; }` (pakai `boleh_ubah` kalau method-nya edit-existing, `boleh_hapus` utk delete, dst sesuai konteks). **Guard backend, DITARUH SEBELUM validasi/simpan** — bukan cuma sembunyikan tombol di UI (tombol UI belum disembunyikan sesi ini, itu PR/susulan terpisah kalau dibutuhkan).
 - **Diuji nyata**: user Operator tanpa grant `boleh_tambah` di menu OPD → coba `store()` OPD baru → **diblok, tidak tersimpan**. Grant `boleh_tambah` dibuka → coba lagi → **berhasil tersimpan**. Kedua skenario lolos via `artisan tinker` (bukan cuma baca kode).
-- **Belum dikerjakan** (scope lebih kecil, PR terpisah kalau dibutuhkan): sembunyikan tombol Tambah/Edit/Hapus di UI kalau user gak py grant (sekarang tombolnya tetap kelihatan tapi aksinya ditolak backend dgn pesan error) — cuma UI polish, keamanan sudah tertutup di backend.
+- ~~**Belum dikerjakan**: sembunyikan tombol Tambah/Edit/Hapus di UI~~ **SELESAI 2026-08-16** — lihat callout "Tombol Tambah/Edit/Hapus disembunyikan di UI" di bawah (dekat akhir file, susulan sesi besar).
 
 ## 🔴 SUSULAN KRITIS — guard `ChecksMenuAction` di atas TERNYATA TIDAK MEMBLOK APA PUN di browser nyata (2026-08-08)
 
@@ -399,6 +399,18 @@ Detail lengkap: FSD §9 v3.55.
 - Tabel/kolom/Model: Bahasa Indonesia (`pengguna`, `modul`, `opd`, `unit_kerja`). Prefix `tbl_` otomatis via `DB_PREFIX` — di migrasi cukup nama dasar (`Schema::create('opd', ...)`).
 - Set `protected $table` eksplisit di tiap Model.
 - Pola Livewire CRUD Administrator (1 component `Index` per entitas, modal create/edit, `wire:model.live.debounce.300ms` untuk search, `wire:confirm` untuk delete) **wajib direplikasi** untuk modul baru — jangan bikin pola UI baru.
+
+## ✅ Tombol Tambah/Edit/Hapus disembunyikan di UI kalau user gak py grant (2026-08-16, susulan besar)
+
+Melengkapi backlog dari "Kelola Level dirapikan..." (2026-08-08) yg sengaja ditunda — sekarang tombol CRUD beneran disembunyikan, bukan cuma diblok backend.
+
+- **`ChecksMenuAction::izinkan()` diubah dari `protected` jadi `public`** — bisa dipanggil langsung dari Blade (`$this->izinkan('boleh_tambah')`) krn Livewire 3 merender view dgn `$this` terikat ke instance komponen (dibuktikan pola ini SUDAH dipakai di tempat lain, mis. `pilih-pegawai-opd/index.blade.php` baca `$this->unitKerjaList`).
+- **Pola baku dipakai ulang di ~20 file blade** (semua CRUD Administrator + Persediaan yg pakai `ChecksMenuAction`): bungkus tombol Tambah dgn `@if($this->izinkan('boleh_tambah')) ... @endif`, tombol Edit dgn `boleh_ubah`, tombol Hapus dgn `boleh_hapus`. Kalau tombolnya sudah di dalam `@if` kondisi lain (mis. status draft), gabung pakai `&&`, JANGAN nested `@if` berlapis yg gak perlu.
+- **`Persediaan\StrukturAnggaran` (5 level nested drill-down)** — masing2 level (Urusan/Bidang Urusan/Program/Kegiatan/Sub Kegiatan) py tombol Tambah-child/Edit/Hapus sendiri2, SEMUA dibungkus pola yg sama, termasuk tombol "Tambah {anak}" yg nempel di baris induk (guard `boleh_tambah`, BUKAN `boleh_ubah` — nambah anak = aksi tambah, walau tombolnya nempel di baris level di atasnya).
+- **`Persediaan\RencanaAnggaran` (2 bagian independen)**: header list (Tambah/Edit/Hapus RKA) DAN modal "Kelola Detail Barang" (tambah/edit/hapus baris barang) — keduanya dibungkus terpisah, detail-barang pakai `boleh_ubah` utk KETIGANYA (tambah/edit/hapus baris) krn backend `tambahDetail()`/`hapusDetail()` juga cuma cek `boleh_ubah`, bukan `boleh_tambah`/`boleh_hapus` terpisah — **UI HARUS ikut backend punya semantik apa, jangan asumsi 1:1 nama aksi**.
+- **Guard `boleh_ekspor` ditambah ke tombol Export Excel** juga (RKA + 3 Laporan baru + BAP Stok Opname) — sebelumnya RKA `exportExcel()` backend-nya sendiri belum diguard granular sama sekali (celah nyata, baru ketauan & diperbaiki sesi ini).
+- **🔴 Gotcha pengujian penting**: `Livewire::test(Component::class)` TIDAK melewati router sungguhan, jadi `mountChecksMenuAction()` (hook yg nangkep nama route dari `request()->route()->getName()` di GET request asli) gagal dapat nama route — `izinkan()` SELALU return `true` (fallback "route gak ketemu, izinkan") dalam harness test biasa, membuat tombol KELIHATAN selalu ada padahal guard-nya benar. **Cara uji yg benar**: `$test->set('izinRouteName', 'nama.route.sungguhan')` MANUAL sebelum assert, simulasikan apa yg `mount()` akan isi di GET request asli. Tanpa ini, false-negative test bisa bikin kesimpulan salah bahwa guard "tidak berfungsi" padahal cuma harness-nya yg gak mensimulasikan route. Sudah dites eksplisit dgn pola ini di `Persediaan\Barang\Index` (grant `boleh_tambah=false` → tombol Tambah hilang dari HTML, grant dikembalikan) — PASS.
+- **Keamanan backend TIDAK berubah** — semua `tolakJikaTidakBoleh()` yg sudah ada dari 2026-08-08 tetap jalan sebagaimana adanya, perubahan ini murni UI polish supaya user gak lihat tombol yg aksinya bakal ditolak.
 
 ## Struktur Dokumentasi Proyek
 

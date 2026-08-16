@@ -90,13 +90,21 @@
                             <span class="badge-success">Tutup -- Disetujui</span>
                         @endif
                     </div>
-                    @if($editable)
-                        <button type="button" @click="confirmHapus('Tutup Stok Opname ini? Stok gudang akan disesuaikan mengikuti hasil fisik.').then(ok => ok && $wire.call('tutup', {{ $sesi->id }}))" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="tutup({{ $sesi->id }})">
-                            <x-spinner target="tutup({{ $sesi->id }})" class="w-4 h-4" />
-                            <span wire:loading.remove wire:target="tutup({{ $sesi->id }})">Tutup</span>
-                            <span wire:loading wire:target="tutup({{ $sesi->id }})">Menutup...</span>
+                    <div class="flex items-center gap-2">
+                        <button type="button" wire:click="exportExcel({{ $sesi->id }})" class="btn-ghost flex items-center gap-2" wire:loading.attr="disabled" wire:target="exportExcel({{ $sesi->id }})">
+                            <x-spinner target="exportExcel({{ $sesi->id }})" class="w-4 h-4" />
+                            <svg wire:loading.remove wire:target="exportExcel({{ $sesi->id }})" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H8a2 2 0 01-2-2V5a2 2 0 012-2h6l6 6v11a2 2 0 01-2 2z"></path></svg>
+                            <span wire:loading.remove wire:target="exportExcel({{ $sesi->id }})">Export Excel</span>
+                            <span wire:loading wire:target="exportExcel({{ $sesi->id }})">Mengekspor...</span>
                         </button>
-                    @endif
+                        @if($editable)
+                            <button type="button" @click="confirmHapus('Tutup Stok Opname ini? Stok gudang akan disesuaikan mengikuti hasil fisik.').then(ok => ok && $wire.call('tutup', {{ $sesi->id }}))" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="tutup({{ $sesi->id }})">
+                                <x-spinner target="tutup({{ $sesi->id }})" class="w-4 h-4" />
+                                <span wire:loading.remove wire:target="tutup({{ $sesi->id }})">Tutup</span>
+                                <span wire:loading wire:target="tutup({{ $sesi->id }})">Menutup...</span>
+                            </button>
+                        @endif
+                    </div>
                 </div>
             </div>
 

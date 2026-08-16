@@ -16,11 +16,13 @@
                         <option value="{{ $t }}">{{ $t }}</option>
                     @endforeach
                 </select>
-                <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
-                    <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
-                    <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    Tambah Pemakaian
-                </button>
+                @if($this->izinkan('boleh_tambah'))
+                    <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
+                        <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
+                        <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Tambah Pemakaian
+                    </button>
+                @endif
             </div>
         @endif
     </div>
@@ -107,9 +109,11 @@
                                                 <x-spinner target="verifikasi({{ $p->id }})" class="w-3.5 h-3.5" />
                                                 <span wire:loading.remove wire:target="verifikasi({{ $p->id }})">Verifikasi</span>
                                             </button>
-                                            <button @click="confirmHapus('Hapus Pemakaian ' + @js($p->no_transaksi) + '?').then(ok => ok && $wire.call('delete', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                            </button>
+                                            @if($this->izinkan('boleh_hapus'))
+                                                <button @click="confirmHapus('Hapus Pemakaian ' + @js($p->no_transaksi) + '?').then(ok => ok && $wire.call('delete', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            @endif
                                         @else
                                             <button wire:click="edit({{ $p->id }})" class="btn-ghost !py-1.5 !px-2.5 text-xs">Lihat</button>
                                         @endif

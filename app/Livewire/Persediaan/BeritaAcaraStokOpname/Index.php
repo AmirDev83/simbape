@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\BeritaAcaraStokOpname;
 
+use App\Exports\BeritaAcaraStokOpnameExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\DataPengurusPekerjaan;
 use App\Models\ItemStokOpnameFisik;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Stok Opname -- redesain besar 2026-08-15 (menggantikan pola staging-modal
@@ -354,6 +356,40 @@ class Index extends Component
         );
 
         session()->flash('success', "Stok Opname {$sesi->no_transaksi} berhasil ditutup. Stok sistem sudah disesuaikan.");
+    }
+
+    /**
+     * Export Excel Berita Acara -- dipanggil dari kedua tampilan (Operator
+     * atas sesi miliknya sendiri, Admin atas sesi OPD/UPT mana pun). Guard
+     * scope manual di sini (BUKAN percaya `$this->opdId`/`unitKerjaId` yg
+     * bisa beda konteks antara Operator/Admin) -- Operator harus tetap
+     * dibatasi ke OPD/UPT sendiri walau method ini dipanggil dari kedua
+     * render(), sama pola guard `findInScope()` yg dipakai modul lain.
+     */
+    public function exportExcel($id)
+    {
+        if ($this->tolakJikaTidakBoleh('boleh_ekspor')) {
+            return;
+        }
+
+        $sesi = StokOpnameFisik::with(['opd', 'unitKerja', 'pengurusBarang', 'item.barang'])->find($id);
+        if (! $sesi) {
+            session()->flash('error', 'Data tidak ditemukan.');
+
+            return;
+        }
+
+        $user = auth()->user();
+        $istimewa = $user->isSuperAdmin() || $user->isAdmin();
+        if (! $istimewa && ($sesi->opd_id !== $user->pegawai?->opd_id || $sesi->unit_kerja_id !== $user->unitKerjaScopeId())) {
+            session()->flash('error', 'Anda tidak memiliki akses ke Stok Opname ini.');
+
+            return;
+        }
+
+        $namaFile = "BAP_Stok_Opname_{$sesi->no_transaksi}.xlsx";
+
+        return Excel::download(new BeritaAcaraStokOpnameExport($sesi), $namaFile);
     }
 
     // ─── Tampilan Super Admin/Admin ────────────────────────────────────

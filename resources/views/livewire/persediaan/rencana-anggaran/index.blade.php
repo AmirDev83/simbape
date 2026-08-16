@@ -28,16 +28,20 @@
                         <option value="{{ $t }}">{{ $t }}</option>
                     @endforeach
                 </select>
-                <button wire:click="exportExcel" class="rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors" wire:loading.attr="disabled" wire:target="exportExcel">
-                    <x-spinner target="exportExcel" class="w-4 h-4 text-white" />
-                    <svg wire:loading.remove wire:target="exportExcel" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2-9H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-6-6z"></path></svg>
-                    Export Excel
-                </button>
-                <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
-                    <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
-                    <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    Tambah
-                </button>
+                @if($this->izinkan('boleh_ekspor'))
+                    <button wire:click="exportExcel" class="rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors" wire:loading.attr="disabled" wire:target="exportExcel">
+                        <x-spinner target="exportExcel" class="w-4 h-4 text-white" />
+                        <svg wire:loading.remove wire:target="exportExcel" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2-9H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-6-6z"></path></svg>
+                        Export Excel
+                    </button>
+                @endif
+                @if($this->izinkan('boleh_tambah'))
+                    <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
+                        <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
+                        <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Tambah
+                    </button>
+                @endif
             </div>
         @endif
     </div>
@@ -160,12 +164,16 @@
                                 <td>
                                     <div class="flex items-center justify-center gap-1.5">
                                         @if($rka->status === 'draft')
-                                            <button wire:click="edit({{ $rka->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                            </button>
-                                            <button @click="confirmHapus('Hapus RKA ' + @js($rka->no_rka) + '? Semua rincian barangnya ikut terhapus.').then(ok => ok && $wire.call('delete', {{ $rka->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                            </button>
+                                            @if($this->izinkan('boleh_ubah'))
+                                                <button wire:click="edit({{ $rka->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                </button>
+                                            @endif
+                                            @if($this->izinkan('boleh_hapus'))
+                                                <button @click="confirmHapus('Hapus RKA ' + @js($rka->no_rka) + '? Semua rincian barangnya ikut terhapus.').then(ok => ok && $wire.call('delete', {{ $rka->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            @endif
                                         @else
                                             <span class="text-xs text-slate-500 italic">Terkunci</span>
                                         @endif
@@ -399,6 +407,8 @@
             <div class="p-6 space-y-4">
                 @if($detailRka && $detailRka->status !== 'draft')
                     <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-sm text-amber-700">RKA ini sudah tidak berstatus Draft — detail tidak dapat diubah lagi.</div>
+                @elseif(! $this->izinkan('boleh_ubah'))
+                    {{-- Tidak punya grant Ubah -- form Tambah/Edit detail disembunyikan, daftar di bawah tetap tampil read-only. --}}
                 @else
                     <div class="border border-bg-elevated rounded-lg p-3 space-y-3">
                         <div>
@@ -426,9 +436,12 @@
                                 <input type="number" step="0.01" wire:model="hargaSatuan" class="form-input">
                                 @error('hargaSatuan') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                             </div>
+                            @if($editDetailId)
+                                <button type="button" wire:click="batalEditDetail" class="btn-ghost shrink-0">Batal</button>
+                            @endif
                             <button wire:click="tambahDetail" class="btn-primary shrink-0" wire:loading.attr="disabled" wire:target="tambahDetail">
                                 <x-spinner target="tambahDetail" class="w-4 h-4" />
-                                <span wire:loading.remove wire:target="tambahDetail">Tambah</span>
+                                <span wire:loading.remove wire:target="tambahDetail">{{ $editDetailId ? 'Simpan Perubahan' : 'Tambah' }}</span>
                             </button>
                         </div>
                     </div>
@@ -444,10 +457,15 @@
                                     {{ rtrim(rtrim(number_format($d->kuantitas, 2, ',', '.'), '0'), ',') }} × Rp {{ number_format($d->harga_satuan, 0, ',', '.') }}
                                     = <span class="font-mono font-medium text-slate-700">Rp {{ number_format($d->subtotal, 0, ',', '.') }}</span>
                                 </p>
-                                @if($detailRka && $detailRka->status === 'draft')
-                                    <button @click="confirmHapus('Hapus baris ' + @js($d->barang?->nama) + '?').then(ok => ok && $wire.call('hapusDetail', {{ $d->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors shrink-0" title="Hapus">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                    </button>
+                                @if($detailRka && $detailRka->status === 'draft' && $this->izinkan('boleh_ubah'))
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <button wire:click="editDetail({{ $d->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                        </button>
+                                        <button @click="confirmHapus('Hapus baris ' + @js($d->barang?->nama) + '?').then(ok => ok && $wire.call('hapusDetail', {{ $d->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    </div>
                                 @endif
                             </div>
                         </div>

@@ -55,8 +55,14 @@ trait ChecksMenuAction
 
     /**
      * @param  string  $aksi  boleh_tambah|boleh_ubah|boleh_hapus|boleh_ekspor|boleh_verifikasi
+     *
+     * PUBLIC (bukan protected) -- 2026-08-16, dipakai langsung dari Blade
+     * (`@if($this->izinkan('boleh_tambah'))`) utk sembunyikan tombol
+     * Tambah/Ubah/Hapus/Ekspor kalau user gak py grant, susulan dari
+     * `tolakJikaTidakBoleh()` yg SUDAH lama menggerbang backend-nya --
+     * ini cuma polish UI, keamanan tetap di guard backend yg sudah ada.
      */
-    protected function izinkan(string $aksi): bool
+    public function izinkan(string $aksi): bool
     {
         $user = auth()->user();
 

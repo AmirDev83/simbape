@@ -63,6 +63,10 @@
                             <td class="text-center">
                                 <div class="flex items-center justify-center gap-1.5">
                                     <button wire:click="lihatDetail({{ $s->id }})" class="btn-ghost !py-1.5 !px-2.5 text-xs">Detail</button>
+                                    <button wire:click="exportExcel({{ $s->id }})" class="!py-1.5 !px-2.5 text-xs rounded-lg bg-primary/10 text-primary hover:bg-primary/20 transition-colors font-medium" wire:loading.attr="disabled" wire:target="exportExcel({{ $s->id }})" title="Export Excel">
+                                        <x-spinner target="exportExcel({{ $s->id }})" class="w-3.5 h-3.5" />
+                                        <span wire:loading.remove wire:target="exportExcel({{ $s->id }})">Excel</span>
+                                    </button>
                                     @if($s->status === 'tutup' && $s->status_persetujuan !== 'ditolak')
                                         <button wire:click="bukaTolak({{ $s->id }})" class="!py-1.5 !px-2.5 text-xs rounded-lg bg-red-500/10 text-red-500 hover:bg-red-500/20 transition-colors font-medium">Tolak</button>
                                     @endif

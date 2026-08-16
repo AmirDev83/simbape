@@ -76,6 +76,7 @@ class Index extends Component
 
     public $detailModalOpen = false;
     public $detailRkaId;
+    public $editDetailId;
     public $barangId;
     public $kuantitas;
     public $hargaSatuan;
@@ -248,6 +249,10 @@ class Index extends Component
      */
     public function exportExcel()
     {
+        if ($this->tolakJikaTidakBoleh('boleh_ekspor')) {
+            return;
+        }
+
         if (! $this->opdId) {
             session()->flash('error', 'Pilih OPD dulu.');
             return;
@@ -533,6 +538,51 @@ class Index extends Component
         $this->hargaSatuan = $barang?->harga;
     }
 
+    /**
+     * Edit baris detail yg SUDAH ada -- sebelumnya cuma tambah+hapus
+     * (ubah kuantitas/harga = hapus baris lalu tambah ulang), dikonfirmasi
+     * user 2026-08-16 "belum jadi masalah nyata" tapi minta dilengkapi.
+     * Populate form yg SAMA dgn tambahDetail(), `tambahDetail()` sendiri
+     * BRANCH create/update berdasar `$editDetailId` -- BUKAN method
+     * terpisah, biar 1 form modal tetap dipakai ulang persis sama utk
+     * tambah maupun ubah (pola sama spt modal Tambah/Edit RKA header).
+     */
+    public function editDetail($id)
+    {
+        $rka = RencanaAnggaran::find($this->detailRkaId);
+        if (! $rka) {
+            session()->flash('error', 'Data tidak ditemukan.');
+            return;
+        }
+
+        if ($rka->status !== 'draft') {
+            session()->flash('error', 'RKA ini sudah tidak berstatus Draft, tidak dapat mengubah detail.');
+            return;
+        }
+
+        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+            return;
+        }
+
+        $detail = RencanaAnggaranDetail::where('rencana_anggaran_id', $rka->id)->find($id);
+        if (! $detail) {
+            session()->flash('error', 'Data tidak ditemukan.');
+            return;
+        }
+
+        $this->editDetailId = $detail->id;
+        $this->barangId = $detail->barang_id;
+        $this->kuantitas = $detail->kuantitas;
+        $this->hargaSatuan = $detail->harga_satuan;
+        $this->resetValidation();
+    }
+
+    public function batalEditDetail()
+    {
+        $this->resetDetailFields();
+        $this->resetValidation();
+    }
+
     public function tambahDetail()
     {
         $rka = RencanaAnggaran::find($this->detailRkaId);
@@ -559,7 +609,13 @@ class Index extends Component
         ]);
 
         $subtotalBaru = $this->kuantitas * $this->hargaSatuan;
-        $rincianSaatIni = RencanaAnggaranDetail::where('rencana_anggaran_id', $rka->id)->sum('subtotal');
+
+        // Baris yg sedang diedit dikeluarkan dulu dari perhitungan "rincian
+        // saat ini" -- kalau tidak, subtotal LAMA baris ini ikut kehitung
+        // dobel bareng subtotal BARU-nya sendiri saat cek sisa pagu.
+        $rincianSaatIni = RencanaAnggaranDetail::where('rencana_anggaran_id', $rka->id)
+            ->when($this->editDetailId, fn ($q) => $q->where('id', '!=', $this->editDetailId))
+            ->sum('subtotal');
 
         if (($rincianSaatIni + $subtotalBaru) > $rka->pagu_anggaran) {
             $sisa = $rka->pagu_anggaran - $rincianSaatIni;
@@ -568,6 +624,43 @@ class Index extends Component
         }
 
         $barang = Barang::find($this->barangId);
+
+        if ($this->editDetailId) {
+            $detail = RencanaAnggaranDetail::where('rencana_anggaran_id', $rka->id)->find($this->editDetailId);
+            if (! $detail) {
+                session()->flash('error', 'Data tidak ditemukan.');
+                $this->resetDetailFields();
+                return;
+            }
+
+            $nilaiLama = ['Barang' => $detail->barang?->nama, 'Kuantitas' => $detail->kuantitas, 'Harga Satuan' => $detail->harga_satuan, 'Subtotal' => $detail->subtotal];
+
+            try {
+                $detail->update([
+                    'barang_id' => $this->barangId,
+                    'kuantitas' => $this->kuantitas,
+                    'harga_satuan' => $this->hargaSatuan,
+                    'subtotal' => $subtotalBaru,
+                ]);
+            } catch (QueryException $e) {
+                if ($e->getCode() === '23000') {
+                    $this->addError('barangId', 'Barang ini sudah ada di baris lain RKA yang sama.');
+                    return;
+                }
+                throw $e;
+            }
+
+            $this->hitungUlangRincian($rka);
+            UserActivityLogger::log(
+                'ubah', 'persediaan', 'rencana-anggaran',
+                "Mengubah barang {$barang?->nama} di RKA {$rka->no_rka}",
+                'RencanaAnggaranDetail', $detail->id, $rka->no_rka,
+                $nilaiLama, ['Barang' => $barang?->nama, 'Kuantitas' => $this->kuantitas, 'Harga Satuan' => $this->hargaSatuan, 'Subtotal' => $subtotalBaru],
+            );
+            $this->resetDetailFields();
+            session()->flash('success', 'Baris detail berhasil diubah.');
+            return;
+        }
 
         try {
             $detail = RencanaAnggaranDetail::create([
@@ -646,6 +739,7 @@ class Index extends Component
 
     private function resetDetailFields()
     {
+        $this->editDetailId = null;
         $this->barangId = null;
         $this->kuantitas = null;
         $this->hargaSatuan = null;

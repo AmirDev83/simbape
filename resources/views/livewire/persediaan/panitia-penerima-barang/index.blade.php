@@ -59,10 +59,12 @@
                         @endforeach
                     </select>
                 </div>
-                <button wire:click="tambahAnggota" class="btn-primary flex items-center gap-2 shrink-0" wire:loading.attr="disabled" wire:target="tambahAnggota">
-                    <x-spinner target="tambahAnggota" />
-                    <span wire:loading.remove wire:target="tambahAnggota">Tambah</span>
-                </button>
+                @if($this->izinkan('boleh_tambah'))
+                    <button wire:click="tambahAnggota" class="btn-primary flex items-center gap-2 shrink-0" wire:loading.attr="disabled" wire:target="tambahAnggota">
+                        <x-spinner target="tambahAnggota" />
+                        <span wire:loading.remove wire:target="tambahAnggota">Tambah</span>
+                    </button>
+                @endif
             </div>
 
             <div class="overflow-x-auto rounded-lg border border-bg-elevated">
@@ -92,9 +94,11 @@
                                     @endif
                                 </td>
                                 <td class="text-center">
-                                    <button @click="confirmHapus('Hapus ' + @js($a->pegawai?->nama) + ' dari panitia?').then(ok => ok && $wire.call('hapusAnggota', {{ $a->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                    </button>
+                                    @if($this->izinkan('boleh_hapus'))
+                                        <button @click="confirmHapus('Hapus ' + @js($a->pegawai?->nama) + ' dari panitia?').then(ok => ok && $wire.call('hapusAnggota', {{ $a->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

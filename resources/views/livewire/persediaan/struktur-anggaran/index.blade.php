@@ -31,10 +31,12 @@
                     </div>
                     <input x-model="search" type="text" class="form-input pl-10" placeholder="Cari di semua level...">
                 </div>
-                <button wire:click="bukaTambah(1)" class="btn-primary flex items-center gap-2 shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    Tambah Urusan
-                </button>
+                @if($this->izinkan('boleh_tambah'))
+                    <button wire:click="bukaTambah(1)" class="btn-primary flex items-center gap-2 shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Tambah Urusan
+                    </button>
+                @endif
             </div>
 
             @php
@@ -55,17 +57,21 @@
                             <span class="text-sm font-semibold text-slate-800 flex-1">{{ $urusan->nama }}</span>
                             @if(! $urusan->status_aktif)<span class="badge-danger shrink-0">Nonaktif</span>@endif
                             <div class="flex items-center gap-1 shrink-0">
-                                @if($urusan->status_aktif)
+                                @if($urusan->status_aktif && $this->izinkan('boleh_tambah'))
                                     <button wire:click="bukaTambah(2, {{ $urusan->id }})" class="p-1.5 rounded bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors" title="Tambah Bidang Urusan">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                     </button>
                                 @endif
-                                <button wire:click="edit(1, {{ $urusan->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                </button>
-                                <button @click="confirmHapus('Hapus ' + @js($urusan->kode) + ' - ' + @js($urusan->nama) + '?').then(ok => ok && $wire.call('delete', 1, {{ $urusan->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                </button>
+                                @if($this->izinkan('boleh_ubah'))
+                                    <button wire:click="edit(1, {{ $urusan->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                    </button>
+                                @endif
+                                @if($this->izinkan('boleh_hapus'))
+                                    <button @click="confirmHapus('Hapus ' + @js($urusan->kode) + ' - ' + @js($urusan->nama) + '?').then(ok => ok && $wire.call('delete', 1, {{ $urusan->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                    </button>
+                                @endif
                             </div>
                         </div>
 
@@ -82,17 +88,21 @@
                                         <span class="text-sm font-medium text-slate-700 flex-1">{{ $bidang->nama }}</span>
                                         @if(! $bidang->status_aktif)<span class="badge-danger shrink-0">Nonaktif</span>@endif
                                         <div class="flex items-center gap-1 shrink-0">
-                                            @if($opdSiap && $bidang->status_aktif)
+                                            @if($opdSiap && $bidang->status_aktif && $this->izinkan('boleh_tambah'))
                                                 <button wire:click="bukaTambah(3, {{ $bidang->id }})" class="p-1.5 rounded bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors" title="Tambah Program">
                                                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                                 </button>
                                             @endif
-                                            <button wire:click="edit(2, {{ $bidang->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                            </button>
-                                            <button @click="confirmHapus('Hapus ' + @js($bidang->kode) + ' - ' + @js($bidang->nama) + '?').then(ok => ok && $wire.call('delete', 2, {{ $bidang->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                            </button>
+                                            @if($this->izinkan('boleh_ubah'))
+                                                <button wire:click="edit(2, {{ $bidang->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                </button>
+                                            @endif
+                                            @if($this->izinkan('boleh_hapus'))
+                                                <button @click="confirmHapus('Hapus ' + @js($bidang->kode) + ' - ' + @js($bidang->nama) + '?').then(ok => ok && $wire.call('delete', 2, {{ $bidang->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                </button>
+                                            @endif
                                         </div>
                                     </div>
 
@@ -112,17 +122,21 @@
                                                     <span class="text-sm text-slate-700 flex-1">{{ $program->nama }}</span>
                                                     @if(! $program->status_aktif)<span class="badge-danger shrink-0">Nonaktif</span>@endif
                                                     <div class="flex items-center gap-1 shrink-0">
-                                                        @if($program->status_aktif)
+                                                        @if($program->status_aktif && $this->izinkan('boleh_tambah'))
                                                             <button wire:click="bukaTambah(4, {{ $program->id }})" class="p-1.5 rounded bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors" title="Tambah Kegiatan">
                                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                                             </button>
                                                         @endif
-                                                        <button wire:click="edit(3, {{ $program->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                                        </button>
-                                                        <button @click="confirmHapus('Hapus ' + @js($program->kode) + ' - ' + @js($program->nama) + '?').then(ok => ok && $wire.call('delete', 3, {{ $program->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                                        </button>
+                                                        @if($this->izinkan('boleh_ubah'))
+                                                            <button wire:click="edit(3, {{ $program->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                            </button>
+                                                        @endif
+                                                        @if($this->izinkan('boleh_hapus'))
+                                                            <button @click="confirmHapus('Hapus ' + @js($program->kode) + ' - ' + @js($program->nama) + '?').then(ok => ok && $wire.call('delete', 3, {{ $program->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                            </button>
+                                                        @endif
                                                     </div>
                                                 </div>
 
@@ -139,17 +153,21 @@
                                                                 <span class="text-sm text-slate-600 flex-1">{{ $kegiatan->nama }}</span>
                                                                 @if(! $kegiatan->status_aktif)<span class="badge-danger shrink-0">Nonaktif</span>@endif
                                                                 <div class="flex items-center gap-1 shrink-0">
-                                                                    @if($kegiatan->status_aktif)
+                                                                    @if($kegiatan->status_aktif && $this->izinkan('boleh_tambah'))
                                                                         <button wire:click="bukaTambah(5, {{ $kegiatan->id }})" class="p-1.5 rounded bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors" title="Tambah Sub Kegiatan">
                                                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                                                                         </button>
                                                                     @endif
-                                                                    <button wire:click="edit(4, {{ $kegiatan->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                                                    </button>
-                                                                    <button @click="confirmHapus('Hapus ' + @js($kegiatan->kode) + ' - ' + @js($kegiatan->nama) + '?').then(ok => ok && $wire.call('delete', 4, {{ $kegiatan->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                                                    </button>
+                                                                    @if($this->izinkan('boleh_ubah'))
+                                                                        <button wire:click="edit(4, {{ $kegiatan->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                                        </button>
+                                                                    @endif
+                                                                    @if($this->izinkan('boleh_hapus'))
+                                                                        <button @click="confirmHapus('Hapus ' + @js($kegiatan->kode) + ' - ' + @js($kegiatan->nama) + '?').then(ok => ok && $wire.call('delete', 4, {{ $kegiatan->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                                        </button>
+                                                                    @endif
                                                                 </div>
                                                             </div>
 
@@ -162,12 +180,16 @@
                                                                         <span class="text-sm text-slate-600 flex-1">{{ $subKeg->nama }}</span>
                                                                         @if(! $subKeg->status_aktif)<span class="badge-danger shrink-0">Nonaktif</span>@endif
                                                                         <div class="flex items-center gap-1 shrink-0">
-                                                                            <button wire:click="edit(5, {{ $subKeg->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                                                            </button>
-                                                                            <button @click="confirmHapus('Hapus ' + @js($subKeg->kode) + ' - ' + @js($subKeg->nama) + '?').then(ok => ok && $wire.call('delete', 5, {{ $subKeg->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                                                            </button>
+                                                                            @if($this->izinkan('boleh_ubah'))
+                                                                                <button wire:click="edit(5, {{ $subKeg->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                                                                </button>
+                                                                            @endif
+                                                                            @if($this->izinkan('boleh_hapus'))
+                                                                                <button @click="confirmHapus('Hapus ' + @js($subKeg->kode) + ' - ' + @js($subKeg->nama) + '?').then(ok => ok && $wire.call('delete', 5, {{ $subKeg->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                                                </button>
+                                                                            @endif
                                                                         </div>
                                                                     </div>
                                                                 @empty

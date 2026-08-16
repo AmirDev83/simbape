@@ -17,11 +17,13 @@
                         <option value="{{ $t }}">{{ $t }}</option>
                     @endforeach
                 </select>
-                <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
-                    <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
-                    <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                    Tambah Order Barang
-                </button>
+                @if($this->izinkan('boleh_tambah'))
+                    <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
+                        <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
+                        <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Tambah Order Barang
+                    </button>
+                @endif
             </div>
         @endif
     </div>
@@ -139,9 +141,11 @@
                                                 <x-spinner target="bukaTahapForm({{ $p->id }})" class="w-3.5 h-3.5" />
                                                 <span wire:loading.remove wire:target="bukaTahapForm({{ $p->id }})">Proses</span>
                                             </button>
-                                            <button @click="confirmHapus('Batalkan Order ' + @js($p->no_order) + '? Kuantitas yang sudah dipesan akan dikembalikan ke RKA.').then(ok => ok && $wire.call('batalkan', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Batalkan">
-                                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                                            </button>
+                                            @if($this->izinkan('boleh_hapus'))
+                                                <button @click="confirmHapus('Batalkan Order ' + @js($p->no_order) + '? Kuantitas yang sudah dipesan akan dikembalikan ke RKA.').then(ok => ok && $wire.call('batalkan', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Batalkan">
+                                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                                </button>
+                                            @endif
                                         @else
                                             <button wire:click="lihatDetail({{ $p->id }})" class="btn-ghost !py-1.5 !px-2.5 text-xs">Lihat</button>
                                         @endif
@@ -456,7 +460,7 @@
                             </button>
                             <button type="button" wire:click="bukaKwitansi({{ $selected->id }})" class="btn-ghost text-sm">Kwitansi</button>
                         @endunless
-                        @if(! in_array($selected->status, ['selesai', 'dibatalkan']))
+                        @if(! in_array($selected->status, ['selesai', 'dibatalkan']) && $this->izinkan('boleh_hapus'))
                             <button type="button" @click="confirmHapus('Batalkan Order ' + @js($selected->no_order) + '? Kuantitas yang sudah dipesan akan dikembalikan ke RKA.').then(ok => ok && $wire.call('batalkan', {{ $selected->id }}))" class="btn-ghost text-sm text-red-500 hover:text-red-600">Batalkan</button>
                         @endif
                     </div>

@@ -4,10 +4,12 @@
             <h2 class="page-title">Pengaturan Aplikasi</h2>
             <p class="page-subtitle">Periode Stok Opname -- jendela waktu OPD/UPT boleh membuka proses Stok Opname, per tahun.</p>
         </div>
-        <button wire:click="bukaTambah" class="btn-primary flex items-center gap-2">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-            Tambah Periode
-        </button>
+        @if($this->izinkan('boleh_tambah'))
+            <button wire:click="bukaTambah" class="btn-primary flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                Tambah Periode
+            </button>
+        @endif
     </div>
 
     <div class="card-simbape">
@@ -38,12 +40,16 @@
                                     <button wire:click="toggleStatus({{ $p->id }})" class="btn-ghost !py-1.5 !px-2.5 text-xs" title="{{ $p->status === 'buka' ? 'Tutup periode ini' : 'Buka periode ini' }}">
                                         {{ $p->status === 'buka' ? 'Tutup' : 'Buka' }}
                                     </button>
-                                    <button wire:click="edit({{ $p->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
-                                    </button>
-                                    <button @click="confirmHapus('Hapus Periode Stok Opname tahun ' + @js($p->tahun) + '?').then(ok => ok && $wire.call('delete', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                    </button>
+                                    @if($this->izinkan('boleh_ubah'))
+                                        <button wire:click="edit({{ $p->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
+                                        </button>
+                                    @endif
+                                    @if($this->izinkan('boleh_hapus'))
+                                        <button @click="confirmHapus('Hapus Periode Stok Opname tahun ' + @js($p->tahun) + '?').then(ok => ok && $wire.call('delete', {{ $p->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                        </button>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

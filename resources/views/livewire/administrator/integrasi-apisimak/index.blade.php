@@ -46,7 +46,9 @@
                             </td>
                             <td>
                                 <div class="flex items-center justify-center gap-3 text-xs">
-                                    <button type="button" wire:click="bukaEdit({{ $konfig->id }})" class="font-medium text-primary hover:underline">Edit</button>
+                                    @if($this->izinkan('boleh_ubah'))
+                                        <button type="button" wire:click="bukaEdit({{ $konfig->id }})" class="font-medium text-primary hover:underline">Edit</button>
+                                    @endif
 
                                     <button type="button" wire:click="tesKoneksi({{ $konfig->id }})" wire:loading.attr="disabled" wire:target="tesKoneksi({{ $konfig->id }})" class="inline-flex items-center gap-1.5 font-medium text-slate-600 hover:underline disabled:opacity-50">
                                         <x-spinner target="tesKoneksi({{ $konfig->id }})" class="w-3.5 h-3.5" />
