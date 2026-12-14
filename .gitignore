@@ -21,3 +21,6 @@ yarn-error.log
 /.nova
 /.vscode
 /.zed
+
+# Panduan sesi Claude: hanya lokal
+/CLAUDE.md
