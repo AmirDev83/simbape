@@ -15,6 +15,11 @@ class MenuSeeder extends Seeder
             return;
         }
 
+        // Idempotent: sudah dijalankan oleh migrasi 2026_08_07_999999_seed_initial_modul_and_menu
+        if (DB::table('menu')->exists()) {
+            return;
+        }
+
         // ─── LEVEL 1: Menu tanpa induk (parent) ──────────────────────────────────
 
         // Beranda selalu ada di setiap modul

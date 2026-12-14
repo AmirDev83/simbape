@@ -22,6 +22,11 @@ return new class extends Migration
     {
         DB::table('menu')->where('kode', 'adm.sistem.hak_akses')->delete();
 
+        // Fresh install: MenuSeeder (versi terkini) sudah langsung bikin menu level -- buang yg lama saja
+        if (DB::table('menu')->where('kode', 'adm.sistem.level')->exists()) {
+            DB::table('menu')->where('kode', 'adm.sistem.template_akses')->delete();
+        }
+
         DB::table('menu')->where('kode', 'adm.sistem.template_akses')->update([
             'kode' => 'adm.sistem.level',
             'nama' => 'Kelola Level',

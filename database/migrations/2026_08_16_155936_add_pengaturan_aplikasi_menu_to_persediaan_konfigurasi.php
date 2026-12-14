@@ -17,7 +17,7 @@ return new class extends Migration
     {
         DB::table('menu')->insert([
             'modul_id' => 2,
-            'induk_id' => 27,
+            'induk_id' => DB::table('menu')->where('kode', 'psd.konfigurasi')->value('id'),
             'kode' => 'psd.konfigurasi.pengaturan',
             'nama' => 'Pengaturan Aplikasi',
             'nama_rute' => 'persediaan.pengaturan.index',

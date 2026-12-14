@@ -21,13 +21,23 @@
                 <p class="text-xs text-white/75 leading-tight truncate">RKA per OPD/UPT, per tahun anggaran</p>
             </div>
         </div>
-        @if($opd)
-            <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 shrink-0">
+            @if($opd)
                 <select wire:model.live="tahunAnggaran" class="rounded-lg bg-white/95 border-0 text-slate-800 text-sm font-medium px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/50">
                     @foreach($tahunList as $t)
                         <option value="{{ $t }}">{{ $t }}</option>
                     @endforeach
                 </select>
+            @endif
+            {{-- Import Excel SIPD: TIDAK bergantung pilihan OPD (1 file bisa memuat banyak OPD;
+                 Operator otomatis hanya memproses baris miliknya -- lihat RkaImportService). --}}
+            @if($this->bolehImport())
+                <button wire:click="$dispatch('buka-import')" class="rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    Import Excel
+                </button>
+            @endif
+            @if($opd)
                 @if($this->izinkan('boleh_ekspor'))
                     <button wire:click="exportExcel" class="rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors" wire:loading.attr="disabled" wire:target="exportExcel">
                         <x-spinner target="exportExcel" class="w-4 h-4 text-white" />
@@ -42,8 +52,8 @@
                         Tambah
                     </button>
                 @endif
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
     <x-opd-unit-kerja-picker
@@ -108,7 +118,7 @@
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
-                    <input wire:model.live.debounce.300ms="cari" type="text" class="form-input pl-10" placeholder="Cari No RKA/dokumen, kegiatan, rekening, sumber dana...">
+                    <input wire:model.live.debounce.500ms="cari" type="text" class="form-input pl-10" placeholder="Cari No RKA/dokumen, kegiatan, rekening, sumber dana...">
                 </div>
             </div>
             <div class="overflow-x-auto rounded-lg border border-bg-elevated">
@@ -357,7 +367,7 @@
                                     </div>
                                 @endif
                                 <div x-show="previewUrl" x-cloak class="mt-3 flex-1 min-h-[18rem]">
-                                    <iframe :src="previewUrl + '#toolbar=0'" class="w-full h-full rounded-lg border border-bg-elevated bg-white"></iframe>
+                                    <iframe :src="previewUrl ? previewUrl + '#toolbar=0' : 'about:blank'" class="w-full h-full rounded-lg border border-bg-elevated bg-white"></iframe>
                                 </div>
                             </div>
                             <div wire:loading.flex wire:target="dokumenBukti" class="hidden absolute inset-0 z-10 items-center justify-center gap-2 rounded-lg bg-white/80 backdrop-blur-[1px]">
@@ -486,4 +496,8 @@
             </div>
         </div>
     </div>
+
+    @if($this->bolehImport())
+        <livewire:persediaan.rencana-anggaran.import-rka />
+    @endif
 </div>

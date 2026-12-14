@@ -56,6 +56,30 @@ window.confirmHapus = (pesan = 'Yakin ingin menghapus data ini?') => Swal.fire({
     },
 }).then((result) => result.isConfirmed);
 
+// Konfirmasi umum (bukan hapus): mis. "buang barang yg belum disimpan?". Gaya sama confirmHapus,
+// tombol utama netral-biru. `ya`/`batal` = teks tombol; `batal` = pilihan AMAN (default fokus).
+window.konfirmasi = (pesan, ya = 'Ya', batal = 'Kembali') => Swal.fire({
+    title: pesan,
+    iconHtml: `<svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`,
+    iconColor: '#f59e0b',
+    showCancelButton: true,
+    focusCancel: true,
+    confirmButtonText: ya,
+    cancelButtonText: batal,
+    reverseButtons: true,
+    background: '#ffffff',
+    color: '#1e293b',
+    buttonsStyling: false,
+    customClass: {
+        popup: 'border border-slate-200 shadow-xl rounded-2xl',
+        icon: 'border-amber-500/30 bg-amber-500/10',
+        title: 'text-lg font-bold text-slate-800',
+        actions: 'gap-3',
+        confirmButton: 'px-4 py-2.5 rounded-lg bg-danger hover:bg-red-600 text-white font-semibold text-sm shadow-sm shadow-danger/30 transition-all duration-150 active:scale-95',
+        cancelButton: 'px-4 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white font-semibold text-sm transition-all duration-150 active:scale-95',
+    },
+}).then((result) => result.isConfirmed);
+
 // Listener global utk toast notif (2026-08-09, fix bug: toast lama dipicu
 // via <script> yg listen DOMContentLoaded di layouts/*.blade.php -- itu CUMA
 // jalan sekali pas full page load, gak pernah lagi pas aksi AJAX Livewire
@@ -65,7 +89,57 @@ window.confirmHapus = (pesan = 'Yakin ingin menghapus data ini?') => Swal.fire({
 // global via `Livewire::componentHook()` -- OTOMATIS berlaku ke semua
 // komponen, gak perlu ubah satu2), listener ini yg nangkep & munculin toast
 // -- jalan bener baik pas full page load MAUPUN aksi AJAX.
+// Spinner GLOBAL utk tombol `wire:click` (buka form Tambah/Edit/Detail, dst): tombol yg
+// barusan diklik diberi kelas `.btn-memuat` (spinner CSS di app.css) sampai respons server
+// datang. Tombol yg SUDAH punya spinner sendiri (<x-spinner>/wire:loading) dilewati agar
+// tidak dobel. Klik terakhir hanya berlaku 400ms supaya tak nyangkut ke request lain (polling dll).
+let tombolTerakhir = null;
+let timerTombol = null;
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('button[wire\\:click], a[wire\\:click]');
+    if (!el || el.querySelector('[wire\\:loading]') || el.hasAttribute('wire:loading.attr')) return;
+    tombolTerakhir = el;
+    clearTimeout(timerTombol);
+    timerTombol = setTimeout(() => { tombolTerakhir = null; }, 400);
+}, true);
+
 document.addEventListener('livewire:init', () => {
+    // Indikator "Memuat data..." utk penyegaran TANPA klik tombol (filter/OPD/tahun, cari,
+    // pagination): hanya commit yg berisi update properti / $set / method paging TANPA method
+    // aksi lain (Simpan dll punya spinner sendiri). Ditunda 150ms agar request kilat tak berkedip.
+    const METHOD_PAGING = ['$set', 'gotoPage', 'nextPage', 'previousPage', 'setPage'];
+    let sedangMemuat = 0;
+    let timerData = null;
+    const tampilData = (on) => window.dispatchEvent(new CustomEvent('simbape-data', { detail: on }));
+
+    Livewire.hook('commit', ({ component, commit, succeed, fail }) => {
+        const el = tombolTerakhir;
+        tombolTerakhir = null;
+        if (el) {
+            el.classList.add('btn-memuat');
+            const selesai = () => el.classList.remove('btn-memuat');
+            succeed(selesai);
+            fail(selesai);
+            return;
+        }
+
+        const panggilan = commit?.calls ?? [];
+        const adaUpdate = Object.keys(commit?.updates ?? {}).length > 0;
+        const hanyaPaging = panggilan.every((c) => METHOD_PAGING.includes(c.method));
+        if (!hanyaPaging || (!adaUpdate && panggilan.length === 0)) return;
+        if (component?.el?.hasAttribute('data-tanpa-loader')) return;
+
+        sedangMemuat++;
+        clearTimeout(timerData);
+        timerData = setTimeout(() => { if (sedangMemuat > 0) tampilData(true); }, 150);
+        const beres = () => {
+            sedangMemuat = Math.max(0, sedangMemuat - 1);
+            if (sedangMemuat === 0) { clearTimeout(timerData); tampilData(false); }
+        };
+        succeed(beres);
+        fail(beres);
+    });
+
     Livewire.on('notify', ({ type, message }) => {
         const iconColor = { success: '#10b981', error: '#ef4444', warning: '#f59e0b' }[type] ?? '#3b82f6';
         window.Toast.fire({ icon: type, title: message, iconColor });

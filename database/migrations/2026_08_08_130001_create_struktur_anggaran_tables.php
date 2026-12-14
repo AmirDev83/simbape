@@ -20,6 +20,13 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Fresh install: 2026_08_06_100006 sudah bikin versi lama 5 tabel ini (kosong) -- ganti dgn skema baru
+        Schema::disableForeignKeyConstraints();
+        foreach (['sub_kegiatan_anggaran', 'kegiatan_anggaran', 'program_anggaran', 'urusan_anggaran', 'fungsi_anggaran'] as $tabel) {
+            Schema::dropIfExists($tabel);
+        }
+        Schema::enableForeignKeyConstraints();
+
         Schema::create('fungsi_anggaran', function (Blueprint $table) {
             $table->id();
             $table->string('kode', 10)->unique();

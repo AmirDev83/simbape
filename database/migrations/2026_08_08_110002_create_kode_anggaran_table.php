@@ -13,6 +13,11 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Fresh install: 2026_08_06_100005 sudah bikin versi lama tabel ini (kosong) -- ganti dgn skema baru
+        Schema::disableForeignKeyConstraints();
+        Schema::dropIfExists('kode_anggaran');
+        Schema::enableForeignKeyConstraints();
+
         Schema::create('kode_anggaran', function (Blueprint $table) {
             $table->id();
             $table->foreignId('induk_id')->nullable()->constrained('kode_anggaran')->onDelete('cascade');

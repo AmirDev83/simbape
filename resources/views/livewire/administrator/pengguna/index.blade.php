@@ -21,7 +21,7 @@
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 </div>
-                <input wire:model.live.debounce.300ms="search" type="text" class="form-input pl-10" placeholder="Cari pengguna...">
+                <input wire:model.live.debounce.500ms="search" type="text" class="form-input pl-10" placeholder="Cari pengguna...">
             </div>
         </div>
 
@@ -144,12 +144,17 @@
                         </div>
                         <div>
                             <label class="form-label">Level *</label>
-                            <select wire:model="level_id" class="form-input">
-                                @foreach($levels as $lvl)
-                                    <option value="{{ $lvl->id }}">{{ $lvl->nama }}</option>
-                                @endforeach
-                            </select>
-                            <p class="text-xs text-slate-500 mt-1">Level menentukan cakupan data DAN menu/fitur yang bisa diakses sekaligus. Cuma Super Admin yang bisa menetapkan level Super Admin/Admin ke pengguna lain.</p>
+                            @if(auth()->user()->isSuperAdmin())
+                                <select wire:model="level_id" class="form-input">
+                                    @foreach($levels as $lvl)
+                                        <option value="{{ $lvl->id }}">{{ $lvl->nama }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="text-xs text-slate-500 mt-1">Level menentukan cakupan data DAN menu/fitur yang bisa diakses sekaligus.</p>
+                            @else
+                                <div class="form-input bg-slate-50 text-slate-600">{{ $levels->firstWhere('id', $level_id)?->nama ?? 'Operator' }}</div>
+                                <p class="text-xs text-slate-500 mt-1">Level tidak dapat dipilih — akun baru otomatis berlevel Operator pada OPD/UPT Anda.</p>
+                            @endif
                             @error('level_id') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                         </div>
                         <div class="flex gap-4">

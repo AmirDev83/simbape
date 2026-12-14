@@ -13,8 +13,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::table('menu')->where('id', 32)->update([
-            'modul_id' => 1, 'induk_id' => 16, 'kode' => 'adm.master.sumber_dana',
+        DB::table('menu')->where('kode', 'psd.sumber_dana')->update([
+            'modul_id' => 1, 'induk_id' => DB::table('menu')->where('kode', 'adm.master')->value('id'), 'kode' => 'adm.master.sumber_dana',
             'nama_rute' => 'admin.sumber-dana.index', 'no_urut' => 7, 'updated_at' => now(),
         ]);
     }

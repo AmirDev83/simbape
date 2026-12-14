@@ -17,6 +17,9 @@ class Index extends Component
 {
     use WithPagination, ChecksMenuAction;
 
+    /** Username akun sistem/developer yang disembunyikan dari daftar Pengguna. */
+    private const AKUN_SISTEM = ['programmer'];
+
     public $search = '';
     public $isModalOpen = false;
     public $isResetModalOpen = false;
@@ -57,6 +60,10 @@ class Index extends Component
             });
 
         auth()->user()->applyScope($query, 'pegawai.opd_id', 'pegawai.unit_kerja_id');
+
+        // Akun sistem/developer (keputusan user 2026-11-12) tidak ditampilkan
+        // di daftar siapa pun -- bukan akun pegawai yg dikelola lewat sini.
+        $query->whereNotIn('pengguna.username', self::AKUN_SISTEM);
 
         $penggunas = $query->orderBy('pengguna.username')->paginate(10);
 
@@ -130,6 +137,12 @@ class Index extends Component
             ->select('pengguna.*')
             ->where('pengguna.id', $id);
 
+        // Admin (bypass_scope) lolos applyScope, jadi akun Super Admin harus
+        // dikecualikan eksplisit supaya tidak bisa direset/dinonaktifkan/dihapus.
+        if (! auth()->user()->isSuperAdmin()) {
+            $query->whereNotIn('pengguna.level_id', Level::where('tipe_scope', 'bypass_total')->pluck('id'));
+        }
+
         auth()->user()->applyScope($query, 'pegawai.opd_id', 'pegawai.unit_kerja_id');
 
         return $query->first();
@@ -196,9 +209,13 @@ class Index extends Component
         // bypass_scope (Super Admin/Admin) ke pengguna lain -- level
         // 'scoped' (Operator + level bisnis) boleh ditetapkan siapa pun
         // yg punya akses ke halaman ini, krn tidak menaikkan cakupan data.
-        $levelDipilih = Level::find($this->level_id);
-        if (! auth()->user()->isSuperAdmin() && $levelDipilih && in_array($levelDipilih->tipe_scope, ['bypass_total', 'bypass_scope'], true)) {
-            $this->level_id = Level::where('nama', 'Operator')->value('id');
+        // 2026-11-12: selain Super Admin TIDAK ADA pilihan level -- akun baru
+        // SELALU Operator, dan saat mengedit akun yg sudah ada levelnya tidak
+        // diubah (dikembalikan dari DB, bukan dari input form).
+        if (! auth()->user()->isSuperAdmin()) {
+            $this->level_id = $this->pengguna_id
+                ? DB::table('pengguna')->where('id', $this->pengguna_id)->value('level_id')
+                : Level::where('nama', 'Operator')->value('id');
         }
 
         // Guard backend jaga-jaga kalau ada manipulasi wire:model -- dropdown

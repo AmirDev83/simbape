@@ -1,0 +1,39 @@
+name: simbape
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    volumes:
+      # Kode di-mount dari host (lihat catatan di Dockerfile).
+      - .:/var/www/html
+    env_file:
+      - .env
+    # MariaDB NATIVE di host (satu MariaDB dipakai bersama). Set
+    # DB_HOST=host.docker.internal di .env. User DB harus boleh login dari
+    # jaringan Docker (host '172.%'), bukan hanya 'localhost'.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - simbape
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - .:/var/www/html:ro
+    ports:
+      # Hanya loopback host: 8082 (siDoPerjadin memakai 8081). Nginx di HOST
+      # yang menghadap publik & mengurus SSL, lalu proxy_pass ke port ini.
+      - "127.0.0.1:8082:80"
+    networks:
+      - simbape
+
+networks:
+  simbape:
+    driver: bridge

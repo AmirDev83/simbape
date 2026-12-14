@@ -2,6 +2,9 @@
 
 > Baca ini dulu di awal sesi. Ini bukan spek — ini peta ke dokumen yang benar.
 
+> **Lokasi dokumen (workspace PPKAD):** FSD, KAK, BRIEF, TODO, design.md, mockup & Excel resmi BMD ada di `../../docs/simbape/` (di luar repo ini). Rujukan `docs/...` di bawah berarti folder itu.
+
+
 ## ✅ FASE 1 SELESAI (2026-08-08) — Fase 2 (Persediaan, dulu disebut "modul Anggaran") sedang DIPAUSE, lihat callout di bawah
 
 Semua Master Data & fondasi Fase 1 sudah dibangun & diuji: isolasi OPD/UPT (`Pengguna::applyScope()`), Data Pegawai, Kode Rekening (8 level), Kode Anggaran (6 level), Struktur Anggaran (5 tabel FK berjenjang), Master Pejabat OPD (3 seksi). **1 pertanyaan masih terbuka** (gak menghalangi Fase 2): daftar `peran` final `pejabat_opd` — apakah "Pejabat Penatausahaan" (BRIEF §2.3) peran terpisah? Detail lengkap: `FSD_SIMBAPE.md` §9 changelog v3.0.
@@ -324,7 +327,7 @@ Detail lengkap: FSD §9 v3.44-v3.45.
 
 Sumber Dana & Pagu Anggaran balik jadi 2 baris terpisah (sempat digabung 1 baris di v3.47, dibalik lagi). Kolom kanan modal sekarang: baris **"Dokumen saat ini:"** SELALU render (bukan cuma pas ada dokumen) — pakai kolom baru `nama_dokumen` (migrasi `2026_08_10_100001`, isinya `getClientOriginalName()`, TERPISAH dari `path_dokumen` yg selalu nama hash acak di disk) dgn fallback `basename($path_dokumen)` kalau `nama_dokumen` null (row lama pra-migrasi). Tombol "Pilih File" cuma `<label @click="$refs.dokumenInput.click()">`, input `type=file` aslinya `hidden` (tetap pegang `wire:model`) — biar gak nongol teks native "no file chosen". Area preview dikasih `flex-1` (bukan `h-[26rem]` fixed) di dalam kolom `flex flex-col h-full`, biar tingginya ngikut kolom kiri (grid `stretch` default) → minim scrollbar. Header diganti banner SOLID `bg-gradient-to-r from-primary to-primary-hover` (bukan glass lagi) — **tetap warna `primary` biru app ini, BUKAN teal** (teal cuma buat sidebar, keputusan lama, "harus konsisten tentang warna").
 
-⚠️ **Jangan pakai `php` polos buat command Laravel apa pun di proyek ini** — cek section "Environment Lokal" di bawah, `php` default di PATH itu PHP 8.0 (bikin `Call to undefined function Safe\class_alias()`). Selalu `php82.bat artisan ...` dari folder `simbape/`.
+Pakai `php` biasa (PHP 8.3) dari folder `simbape/` untuk semua command Laravel.
 
 Detail lengkap: FSD §9 v3.48.
 
@@ -383,12 +386,10 @@ User minta SEMUA catatan RKA yg sempat "dicatat dulu"/kelewat di-list ulang juju
 
 Detail lengkap: FSD §9 v3.55.
 
-## Environment Lokal (penting — jangan asumsi `php` default)
+## Environment Lokal
 
-- `composer.json` butuh PHP `^8.2`. Command `php` di PATH mesin ini menunjuk ke `C:\xampp\php\php.exe` yang ternyata **PHP 8.0.25** — kalau dipakai, `php artisan serve` gagal start (`Call to undefined function Safe\class_alias()`, dari `sabberworm/php-css-parser`).
-- **Selalu pakai `C:\xampp\php82\php.exe`** (PHP 8.2.28) untuk semua command Laravel di proyek ini: `C:\xampp\php82\php.exe artisan serve`, `... artisan migrate`, `... artisan tinker`, dll. Login test tersedia: `programmer` / `pwd123456789` (super admin, akses semua modul).
-- **Shortcut:** ada `php82.bat` di root project ini (`simbape/php82.bat`) yang meneruskan ke `C:\xampp\php82\php.exe` — dari dalam folder `simbape/` (CMD atau PowerShell), tinggal jalankan `php82 artisan serve` tanpa full path. File ini spesifik ke path XAMPP di mesin ini; kalau pindah mesin/PHP path beda, sesuaikan isinya atau pakai full path lagi.
-- DB: MySQL lokal (`.env`: `DB_DATABASE=simbape`, `root` tanpa password), migrasi sudah lengkap per 2026-08-07.
+- `composer.json` butuh PHP `^8.2`; `php` default di PATH sekarang PHP 8.3.36, jadi pakai `php artisan serve`, `php artisan migrate`, dst langsung (workaround `php82.bat` sudah dihapus). Login test: `programmer` / `pwd123456789` (super admin, akses semua modul; field login: `login`, `password`, `year`).
+- DB: MariaDB lokal (`.env`: `DB_DATABASE=db_simbape`, `root` tanpa password). Install dari nol: `php artisan migrate:fresh --seed` (sudah diperbaiki 2026-10-31, lihat migrasi `2026_08_07_999999_seed_initial_modul_and_menu`).
 
 ## `UserActivityLogger` — wajib dipakai di semua CRUD baru
 
@@ -432,3 +433,15 @@ PPKAD/
 1. Cek `docs/TODO_IMPLEMENTASI.md` — fase mana yang sedang dikerjakan, dan apakah ada item di tabel "Prasyarat / Keputusan" yang menghambat fase itu tapi belum dijawab user. Kalau ada, tanya dulu sebelum implementasi, jangan asumsi.
 2. Setelah item selesai, centang di `TODO_IMPLEMENTASI.md` dan commit bersama kode.
 3. Kalau ada keputusan desain/arsitektur baru yang diambil di tengah jalan (bukan sekadar bug fix), update `FSD_SIMBAPE.md` §9 Riwayat Dokumen — supaya sesi berikutnya tidak perlu menebak ulang.
+
+## 📥 Import RKA dari Excel SIPD dibangun (2026-11-12, v3.56)
+
+`App\Services\RkaImportService` (+ tombol "Import Excel" di halaman RKA, + `php artisan rka:import {file} --simulasi`). Master di-auto-buat, OPD/UPT TIDAK (harus dari sinkron apisimak; dicocokkan via NAMA, hasilnya disimpan di kolom baru `kode_sipd`), RKA yg sudah ada dilewati, IMPORT HANYA SUPER ADMIN, modal = komponen terpisah `ImportRka` (keputusan user 2026-11-12; Admin & operator OPD/UPT tidak berwenang, digerbang di komponen + service; CLI tetap bisa), baris tanpa harga SSH → qty 1 × pagu. Sub unit SIPD yg di apisimak berstatus OPD sendiri (RSUD) OPSIONAL, DEFAULT dijadikan UPT lokal (`apisimak_id` null) di bawah OPD induknya (aman dari sinkron apisimak). Simulasi = transaksi di-rollback. **Kolom `KODE/URAIAN KELOMPOK BARANG`, `@`, `JUMLAH`, `SATUAN` di file SIPD adalah RUMUS — jangan dibaca langsung.** Detail & temuan sampingan (APP_KEY → kredensial apisimak tak terdekripsi, 213 UPT sekolah gagal sinkron krn `unit_kerja.kode` unik): FSD §9 v3.56. **Belum ada data RKA nyata di DB** — user yg menekan "Jalankan Import".
+
+## ⏳ Spinner GLOBAL untuk tombol `wire:click` (2026-11-13)
+
+`resources/js/app.js` (hook `Livewire.hook('commit')` + listener klik) memberi kelas `.btn-memuat` (spinner CSS di `resources/css/app.css`) ke tombol/link `wire:click` yg barusan diklik sampai respons server tiba — otomatis utk SEMUA tombol buka form Tambah/Edit/Detail di semua halaman, tanpa edit per-file. Tombol yg sudah punya `<x-spinner>`/`wire:loading*` dilewati (tak dobel). `<x-spinner>` tetap dipakai utk tombol Simpan/aksi berat yg butuh teks/ikon berubah. Tombol berbasis `@click` Alpine (mis. `confirmHapus`) TIDAK tercakup (bukan request Livewire langsung). Ubah JS/CSS → wajib `npm run build`.
+
+## 🛒 Order Barang (Pengadaan tahap 1): 2 modal + penjaga "belum disimpan" (2026-11-13)
+
+Form Order hanya memuat header + DAFTAR barang (tombol **Pilih Barang**, per baris ubah/hapus); input barang di modal kedua `pilihBarangModalOpen` (SAUDARA modal Order, z-[60], bukan nested): pilih barang+kuantitas+harga (terisi dari RKA, boleh diubah) → **Tambah Barang** (masuk daftar, modal tetap terbuka) → **Selesai**. Footer form Order selalu menampilkan `N barang · Total · Sisa pagu · Belum disimpan`. Penjaga data hilang: X/Batal pakai `konfirmasi()` (app.js) bila daftar tidak kosong, `beforeunload` + `livewire:navigate` diperingatkan, klik luar modal TIDAK menutup, RKA terkunci selama ada barang (tombol Ganti RKA + konfirmasi). Order dari RKA hasil import (pptk_id kosong) mengisi PPTK dari PPK yg berlaku saat order dibuat; PPK belum ada = ditolak dgn pesan.

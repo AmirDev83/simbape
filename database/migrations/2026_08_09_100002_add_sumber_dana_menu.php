@@ -13,7 +13,7 @@ return new class extends Migration
     {
         DB::table('menu')->insert([
             'modul_id' => 1,
-            'induk_id' => 16,
+            'induk_id' => DB::table('menu')->where('kode', 'adm.master')->value('id'),
             'kode' => 'adm.master.sumber_dana',
             'nama' => 'Sumber Dana',
             'nama_rute' => 'admin.sumber-dana.index',

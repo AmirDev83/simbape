@@ -16,7 +16,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        DB::table('menu')->where('id', 20)->update(['nama' => 'Rekening', 'updated_at' => now()]);
+        DB::table('menu')->where('kode', 'psd.kode_anggaran')->update(['nama' => 'Rekening', 'updated_at' => now()]);
     }
 
     public function down(): void

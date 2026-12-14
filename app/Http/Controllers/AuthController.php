@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
 use App\Services\UserActivityLogger;
 
 class AuthController extends Controller
@@ -25,6 +26,16 @@ class AuthController extends Controller
         $password = $credentials['password'];
         $year = $credentials['year'];
 
+        // Batasi brute force: 5 percobaan gagal per kombinasi login+IP per menit
+        $throttleKey = \Illuminate\Support\Str::lower($login) . '|' . $request->ip();
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $detik = RateLimiter::availableIn($throttleKey);
+
+            return back()->withErrors([
+                'login' => "Terlalu banyak percobaan masuk. Coba lagi dalam {$detik} detik.",
+            ])->onlyInput('login', 'year');
+        }
+
         // Cari pengguna berdasarkan username atau NIP pegawai
         $pengguna = \App\Models\Pengguna::where('username', $login)
             ->orWhereHas('pegawai', function($q) use ($login) {
@@ -32,6 +43,7 @@ class AuthController extends Controller
             })->first();
 
         if ($pengguna && $pengguna->status_aktif && \Illuminate\Support\Facades\Hash::check($password, $pengguna->password)) {
+            RateLimiter::clear($throttleKey);
             Auth::login($pengguna);
 
             $request->session()->regenerate();
@@ -47,6 +59,8 @@ class AuthController extends Controller
             // Redirect ke selector modul
             return redirect()->intended(route('modules.index'));
         }
+
+        RateLimiter::hit($throttleKey, 60);
 
         return back()->withErrors([
             'login' => 'NIP/Username atau Password tidak cocok dengan data kami, atau akun tidak aktif.',

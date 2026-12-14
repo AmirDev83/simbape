@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use Livewire\Attributes\On;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
@@ -515,6 +516,22 @@ class Index extends Component
         $this->paguAnggaran = null;
         $this->noDokumen = null;
         $this->dokumenBukti = null;
+    }
+
+    // ─── Import Excel SIPD ───────────────────────────────────────────────
+    // Modal & prosesnya ada di komponen terpisah `ImportRka` (agar upload/simulasi tidak
+    // me-render ulang halaman ini). Di sini cuma gerbang tombol + refresh setelah selesai.
+
+    /** Import massal SIPD = HANYA Super Admin (keputusan user 2026-11-12). */
+    public function bolehImport(): bool
+    {
+        return (bool) auth()->user()?->isSuperAdmin();
+    }
+
+    #[On('rka-diimport')]
+    public function setelahImport(): void
+    {
+        $this->resetPage();
     }
 
     // ─── Detail (barang per RKA) ────────────────────────────────────────

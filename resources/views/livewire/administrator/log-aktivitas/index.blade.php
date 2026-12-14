@@ -17,7 +17,7 @@
                 <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                     <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                 </div>
-                <input wire:model.live.debounce.300ms="search" type="text" class="form-input pl-10" placeholder="Cari pengguna, modul, keterangan...">
+                <input wire:model.live.debounce.500ms="search" type="text" class="form-input pl-10" placeholder="Cari pengguna, modul, keterangan...">
             </div>
             <select wire:model.live="filterAksi" class="form-input sm:w-40">
                 <option value="">Semua Aksi</option>
@@ -110,7 +110,7 @@
         <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-2xl my-auto animate-fade-in">
             <div class="px-6 py-4 border-b border-bg-elevated flex items-center justify-between">
                 <h3 class="text-lg font-bold text-slate-800">Detail Log Aktivitas</h3>
-                <button type="button" wire:click="closeDetailModal" class="text-slate-500 hover:text-slate-800 transition-colors">
+                <button type="button" @click="show = false; $wire.closeDetailModal()" class="text-slate-500 hover:text-slate-800 transition-colors">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
             </div>
@@ -163,7 +163,7 @@
             @endif
 
             <div class="px-6 py-4 border-t border-bg-elevated flex justify-end bg-slate-50 rounded-b-xl">
-                <button type="button" wire:click="closeDetailModal" class="btn-ghost">Tutup</button>
+                <button type="button" @click="show = false; $wire.closeDetailModal()" class="btn-ghost">Tutup</button>
             </div>
         </div>
     </div>

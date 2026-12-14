@@ -22,6 +22,12 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Fresh install: baris modul id=1 & id=2 belum ada (tadinya dibuat manual lewat UI) -- pastikan ada
+        DB::table('modul')->insertOrIgnore([
+            ['id' => 1, 'kode' => 'administrator', 'nama' => 'Administrator', 'no_urut' => 1, 'status_aktif' => true, 'created_at' => now(), 'updated_at' => now()],
+            ['id' => 2, 'kode' => 'Persediaan', 'nama' => 'Persediaan', 'no_urut' => 2, 'status_aktif' => true, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
         // ── Normalisasi baris modul Persediaan yang sudah ada ──────────
         DB::table('modul')->where('id', 2)->update([
             'kode' => 'persediaan',

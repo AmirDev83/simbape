@@ -73,6 +73,8 @@ class Index extends Component
     // Detail Barang" RKA, BUKAN grid checklist banyak baris sekaligus
     // (dikoreksi user 2026-08-15: grid rusak begitu nama barang panjang).
     public $isModalOpen = false;
+    public $pilihBarangModalOpen = false; // modal kedua: pilih & isi barang (saudara modal Order, bukan nested)
+    public $editDetailId = null; // != null = modal Pilih Barang sedang MENGUBAH baris staging ini
     public $rencanaAnggaranId;
     public $rekananId;
     public $noPesanan;
@@ -209,20 +211,36 @@ class Index extends Component
                 ->orderByDesc('id')
                 ->paginate(10);
 
-            $rkaTersedia = RencanaAnggaran::where('opd_id', $this->opdId)
+            $rkaAktif = RencanaAnggaran::where('opd_id', $this->opdId)
                 ->where('unit_kerja_id', $this->unitKerjaId)
                 ->whereIn('status', ['draft', 'diproses'])
                 ->with('subKegiatan')
                 ->orderByDesc('id')
-                ->get()
-                ->filter(fn ($r) => $this->sisaPagu($r) > 0)
+                ->get();
+
+            // Satu query agregat utk semua RKA (sebelumnya 1 query per RKA = N+1
+            // di setiap render Livewire). Hasil sama dgn nilaiSudahDipesan().
+            $dipesanPerRka = DB::table('item_pesanan_barang as i')
+                ->join('pesanan_barang as p', 'p.id', '=', 'i.pesanan_barang_id')
+                ->whereIn('p.rencana_anggaran_id', $rkaAktif->pluck('id'))
+                ->where('p.status', '!=', 'dibatalkan')
+                ->groupBy('p.rencana_anggaran_id')
+                // selectRaw TIDAK ikut diprefix `tbl_` (alias p/i jadi tbl_p/tbl_i) -- tulis eksplisit.
+                ->select('p.rencana_anggaran_id')
+                ->selectRaw('SUM(`tbl_i`.`subtotal`) as total')
+                ->pluck('total', 'rencana_anggaran_id');
+
+            $rkaTersedia = $rkaAktif
+                ->filter(fn ($r) => (float) $r->pagu_anggaran - (float) ($dipesanPerRka[$r->id] ?? 0) > 0)
                 ->map(fn ($r) => tap($r, fn ($r) => $r->nama = "{$r->no_rka} - {$r->subKegiatan?->nama}"));
         }
 
         // Barang yang BELUM di-staging (masih boleh dipilih di sub-form
         // "Tambah Barang") -- exclude yg sudah masuk $itemDipilih supaya
         // gak bisa pilih barang yg sama 2x.
-        $detailIdSudahDipilih = collect($this->itemDipilih)->pluck('rencanaAnggaranDetailId')->all();
+        $detailIdSudahDipilih = collect($this->itemDipilih)->pluck('rencanaAnggaranDetailId')
+            ->reject(fn ($id) => $this->editDetailId !== null && (int) $id === (int) $this->editDetailId) // yg sedang diubah tetap muncul di pilihan
+            ->all();
         $itemTersedia = $this->rencanaAnggaranId
             ? RencanaAnggaranDetail::where('rencana_anggaran_id', $this->rencanaAnggaranId)->with('barang')->orderBy('id')->get()
                 ->filter(fn ($d) => $d->sisa_kuantitas > 0 && ! in_array($d->id, $detailIdSudahDipilih))
@@ -355,6 +373,61 @@ class Index extends Component
         $this->resetSubFormBarang();
     }
 
+    /** Ganti RKA = barang yg sudah dipilih dibuang (konfirmasi dilakukan di sisi browser). */
+    public function gantiRka()
+    {
+        $this->rencanaAnggaranId = null;
+        $this->itemDipilih = [];
+        $this->pilihBarangModalOpen = false;
+        $this->editDetailId = null;
+        $this->resetSubFormBarang();
+    }
+
+    /** Batal/tutup form Order (setelah konfirmasi browser kalau ada barang belum disimpan). */
+    public function batalForm()
+    {
+        $this->isModalOpen = false;
+        $this->pilihBarangModalOpen = false;
+        $this->resetTambahFields();
+    }
+
+    // ─── Modal "Pilih Barang" (modal kedua, saudara modal Order) ──────────
+
+    public function bukaPilihBarang()
+    {
+        if (! $this->rencanaAnggaranId) {
+            session()->flash('error', 'Pilih RKA dulu.');
+            return;
+        }
+
+        $this->resetSubFormBarang();
+        $this->editDetailId = null;
+        $this->pilihBarangModalOpen = true;
+    }
+
+    public function tutupPilihBarang()
+    {
+        $this->pilihBarangModalOpen = false;
+        $this->editDetailId = null;
+        $this->resetSubFormBarang();
+    }
+
+    /** Edit baris yg sudah masuk daftar: muat ke modal Pilih Barang, simpan = timpa baris itu. */
+    public function editItem($index)
+    {
+        $it = $this->itemDipilih[$index] ?? null;
+        if (! $it) {
+            return;
+        }
+
+        $this->resetSubFormBarang();
+        $this->editDetailId = $it['rencanaAnggaranDetailId'];
+        $this->barangDetailId = $it['rencanaAnggaranDetailId'];
+        $this->kuantitasBaru = $it['kuantitas'];
+        $this->hargaBaru = $it['harga'];
+        $this->pilihBarangModalOpen = true;
+    }
+
     /** Prefill kuantitas (default = sisa) & harga (default = harga RKA) begitu barang dipilih di sub-form. */
     public function updatedBarangDetailId($value)
     {
@@ -377,8 +450,9 @@ class Index extends Component
             return;
         }
 
-        if (collect($this->itemDipilih)->pluck('rencanaAnggaranDetailId')->contains($detail->id)) {
-            $this->addError('barangDetailId', 'Barang ini sudah ditambahkan. Hapus dulu barisnya kalau mau ubah kuantitas/harga.');
+        $sedangEdit = $this->editDetailId !== null && (int) $this->editDetailId === (int) $detail->id;
+        if (! $sedangEdit && collect($this->itemDipilih)->pluck('rencanaAnggaranDetailId')->contains($detail->id)) {
+            $this->addError('barangDetailId', 'Barang ini sudah ditambahkan. Gunakan tombol ubah di daftar untuk mengubah kuantitas/harga.');
             return;
         }
 
@@ -389,7 +463,7 @@ class Index extends Component
         }
 
         $harga = (float) $this->hargaBaru;
-        $this->itemDipilih[] = [
+        $baris = [
             'rencanaAnggaranDetailId' => $detail->id,
             'barangId' => $detail->barang_id,
             'nama' => $detail->barang?->nama,
@@ -399,6 +473,21 @@ class Index extends Component
             'subtotal' => $kuantitas * $harga,
         ];
 
+        if ($sedangEdit) {
+            // Mode ubah: timpa baris yg sama (urutan tetap), lalu kembali ke form utama.
+            foreach ($this->itemDipilih as $i => $it) {
+                if ((int) $it['rencanaAnggaranDetailId'] === (int) $detail->id) {
+                    $this->itemDipilih[$i] = $baris;
+                    break;
+                }
+            }
+            $this->tutupPilihBarang();
+
+            return;
+        }
+
+        // Mode tambah: modal TETAP terbuka utk barang berikutnya (tutup lewat "Selesai").
+        $this->itemDipilih[] = $baris;
         $this->resetSubFormBarang();
     }
 
@@ -416,7 +505,28 @@ class Index extends Component
         $this->resetValidation(['barangDetailId', 'kuantitasBaru', 'hargaBaru']);
     }
 
+    /**
+     * Simpan Order. Gagal APA PUN alasannya (data header belum lengkap, tanpa barang, melebihi
+     * pagu, PPK kosong, dst) selalu memunculkan toast merah "Gagal menyimpan: ..." selain pesan
+     * di bawah kolom, supaya user tahu data BELUM tersimpan walau pesan kolom tak terlihat.
+     */
     public function store()
+    {
+        $this->resetValidation();
+
+        try {
+            $this->prosesSimpan();
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            session()->flash('error', 'Gagal menyimpan: data belum lengkap -- periksa kolom bertanda merah.');
+            throw $e;
+        }
+
+        if ($this->isModalOpen && $this->getErrorBag()->isNotEmpty()) {
+            session()->flash('error', 'Gagal menyimpan: ' . $this->getErrorBag()->first());
+        }
+    }
+
+    private function prosesSimpan()
     {
         if ($this->tolakJikaTidakBoleh('boleh_tambah')) {
             $this->closeModal();
@@ -429,12 +539,41 @@ class Index extends Component
             'noPesanan' => 'required|string|max:150',
             'tglPesanan' => 'required|date',
             'jenis' => 'required|in:barang,jasa',
+        ], [
+            'required' => ':attribute wajib diisi.',
+            'exists' => ':attribute tidak valid.',
+            'max' => ':attribute terlalu panjang (maks :max karakter).',
+            'date' => ':attribute bukan tanggal yang valid.',
+            'in' => ':attribute tidak valid.',
+        ], [
+            'rencanaAnggaranId' => 'RKA',
+            'rekananId' => 'Rekanan',
+            'noPesanan' => 'No Pesanan',
+            'tglPesanan' => 'Tanggal',
+            'jenis' => 'Jenis',
         ]);
 
         $rka = RencanaAnggaran::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->rencanaAnggaranId);
         if (! $rka || ! in_array($rka->status, ['draft', 'diproses'], true)) {
             $this->addError('rencanaAnggaranId', 'RKA tidak valid atau sudah tidak bisa dipakai.');
             return;
+        }
+
+        // RKA hasil import belum punya PPTK (PPK saat itu belum ditetapkan). Order butuh PPTK, jadi
+        // diisi dari PPK OPD/UPT yg berlaku SEKARANG (pola snapshot sama dgn RKA: dicatat sekali, tak
+        // ikut berubah bila PPK diganti kemudian). PPK belum ditetapkan = tolak dgn pesan jelas.
+        if (! $rka->pptk_id) {
+            $ppk = \App\Models\DataPengurusPekerjaan::where('opd_id', $rka->opd_id)
+                ->where('unit_kerja_id', $rka->unit_kerja_id)
+                ->where('jabatan', 'ppk')
+                ->first();
+
+            if (! $ppk) {
+                $this->addError('rencanaAnggaranId', 'PPK belum ditetapkan untuk OPD/UPT ini. Lengkapi dulu di menu Data Pengurus Pekerjaan.');
+                return;
+            }
+
+            $rka->update(['pptk_id' => $ppk->pegawai_id]);
         }
 
         if (empty($this->itemDipilih)) {
