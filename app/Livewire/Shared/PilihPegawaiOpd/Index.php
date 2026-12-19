@@ -258,7 +258,12 @@ class Index extends Component
     public function render()
     {
         return view('livewire.shared.pilih-pegawai-opd.index', [
-            'opds' => Opd::where('status_aktif', true)->orderBy('nama')->get(),
+            // Hanya OPD hasil sinkron apisimak -- OPD buatan seeder (kode "PPKAD")
+            // tidak dikenal apisimak sehingga daftar pegawainya selalu kosong.
+            // OPD milik user terkunci tetap ikut supaya namanya tetap tampil.
+            'opds' => Opd::where('status_aktif', true)
+                ->where(fn ($q) => $q->whereNotNull('apisimak_id')->orWhere('id', (int) $this->opdId))
+                ->orderBy('nama')->get(),
         ]);
     }
 }
