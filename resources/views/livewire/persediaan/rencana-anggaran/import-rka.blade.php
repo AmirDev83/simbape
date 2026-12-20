@@ -142,9 +142,13 @@
         <div class="px-6 py-4 border-t border-bg-elevated flex justify-end gap-2 bg-slate-50 rounded-b-xl">
             <button type="button" @click="show = false; $wire.tutup()" class="btn-ghost">{{ $importSelesai ? 'Tutup' : 'Batal' }}</button>
             @if(! $importSelesai)
-                <button type="button" wire:click="simulasiImport" class="btn-secondary" wire:loading.attr="disabled" wire:target="simulasiImport,jalankanImport,fileImport" @disabled(! $fileImport)>
-                    Simulasi
-                </button>
+                {{-- Jangan pakai @disabled / wire:target="fileImport" di sini: di server live tombol
+                     tertinggal disabled setelah upload selesai. Selama upload sudah ditutup x-loading-kartu. --}}
+                @if($fileImport)
+                    <button type="button" wire:click="simulasiImport" class="btn-secondary" wire:loading.attr="disabled" wire:target="simulasiImport,jalankanImport">
+                        Simulasi
+                    </button>
+                @endif
                 @if($importSimulasi && $laporanImport && $laporanImport['rka_dibuat'] > 0)
                     <button type="button" wire:click="jalankanImport" class="btn-primary" wire:loading.attr="disabled" wire:target="simulasiImport,jalankanImport">
                         Jalankan Import
