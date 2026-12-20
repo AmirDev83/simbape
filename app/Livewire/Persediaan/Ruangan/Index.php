@@ -7,7 +7,6 @@ use App\Models\Opd;
 use App\Models\Ruangan;
 use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
-use Illuminate\Database\QueryException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -174,7 +173,7 @@ class Index extends Component
             UserActivityLogger::log('ubah', 'persediaan', 'ruangan', "Mengubah data Ruangan: {$nama}", 'Ruangan', $item->id, $nama);
             session()->flash('success', 'Data Ruangan berhasil diperbarui.');
         } else {
-            $item = $this->simpanRuanganDenganRetryKode([
+            $item = Ruangan::buatDenganKode([
                 'opd_id' => $this->opdId,
                 'unit_kerja_id' => $this->unitKerjaId,
                 'nama' => $nama,
@@ -187,41 +186,6 @@ class Index extends Component
         }
 
         $this->closeModal();
-    }
-
-    /**
-     * Kode AUTO-GENERATE, format `{kode opd}.{kode UPT atau 'OPD'}.{4 digit
-     * urut}` -- BUKAN isian manual lagi (dikoreksi user 2026-08-15: "supaya
-     * tidak terjadi duplikat"). Urut dihitung per prefix kode
-     * (bukan global) supaya nomor tetap rapi dan tidak bertabrakan. Unique constraint
-     * DB (migrasi `auto_generate_kode_ruangan`) jadi wasit akhir kalau ada
-     * race condition, retry diam2 -- pola SAMA PERSIS
-     * `simpanBaruDenganRetryNoOrder()` Pengadaan/`simpanBaruDenganRetryNoRka()` RKA.
-     */
-    private function generateKodeRuangan(): string
-    {
-        $kodeOpd = Opd::find($this->opdId)?->kode ?? 'OPD';
-        $kodeUnit = $this->unitKerjaId ? (UnitKerja::find($this->unitKerjaId)?->kode ?? 'UPT') : 'OPD';
-        $prefix = "{$kodeOpd}.{$kodeUnit}.";
-        // Dihitung per prefix, bukan per unit -- banyak UPT berbagi kode yang sama.
-        $urutan = Ruangan::where('kode', 'like', $prefix . '%')->pluck('kode')
-            ->map(fn ($kode) => (int) substr($kode, strlen($prefix)))->max() + 1;
-
-        return $prefix . str_pad((string) $urutan, 4, '0', STR_PAD_LEFT);
-    }
-
-    private function simpanRuanganDenganRetryKode(array $data, int $percobaan = 0): Ruangan
-    {
-        $data['kode'] = $this->generateKodeRuangan();
-
-        try {
-            return Ruangan::create($data);
-        } catch (QueryException $e) {
-            if ($e->getCode() === '23000' && str_contains($e->getMessage(), 'kode') && $percobaan < 5) {
-                return $this->simpanRuanganDenganRetryKode($data, $percobaan + 1);
-            }
-            throw $e;
-        }
     }
 
     public function delete($id)

@@ -17,13 +17,13 @@
     </div>
 
     <div class="card-simbape">
-        <div class="mb-5 max-w-xs">
-            <select wire:model.live="filterOpdId" class="form-input">
-                <option value="">Semua OPD</option>
-                @foreach($opds as $o)
-                    <option value="{{ $o->id }}">{{ $o->nama }}</option>
-                @endforeach
-            </select>
+        <div class="mb-5" wire:key="filter-opd-{{ $filterOpdId }}">
+            <label class="form-label">OPD</label>
+            <x-searchable-select
+                wire-model="filterOpdId"
+                :options="collect([(object) ['id' => '', 'nama' => 'Semua OPD']])->concat($opds)"
+                placeholder="Semua OPD"
+                :selected-label="$opds->firstWhere('id', $filterOpdId)?->nama" />
         </div>
 
         <div class="overflow-x-auto rounded-lg border border-bg-elevated">

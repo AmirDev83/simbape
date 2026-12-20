@@ -56,14 +56,16 @@ class Index extends Component
         $dariPengadaan = PesananBarang::with(['rekanan', 'item.barang'])
             ->where('opd_id', $this->opdId)
             ->where('unit_kerja_id', $this->unitKerjaId)
-            ->where('status', 'selesai')
-            ->whereYear('tgl_pembelian', $this->tahun)
+            // Barang diterima sejak Order disimpan; Surat Pembelian/BAP bisa menyusul.
+            ->where('status', '!=', 'dibatalkan')
+            ->where(fn ($q) => $q->whereYear('tgl_pembelian', $this->tahun)
+                ->orWhere(fn ($q2) => $q2->whereNull('tgl_pembelian')->whereYear('tgl_pesanan', $this->tahun)))
             ->get()
             ->flatMap(fn ($p) => $p->item->map(fn ($it) => (object) [
-                'tanggal' => $p->tgl_pembelian,
+                'tanggal' => $p->tgl_pembelian ?? $p->tgl_pesanan,
                 'dari' => $p->rekanan?->nama_perusahaan,
-                'no_dokumen' => $p->no_pembelian,
-                'tgl_dokumen' => $p->tgl_pembelian,
+                'no_dokumen' => $p->no_pembelian ?? $p->no_pesanan,
+                'tgl_dokumen' => $p->tgl_pembelian ?? $p->tgl_pesanan,
                 'nama_barang' => $it->barang?->nama,
                 'kuantitas' => $it->kuantitas,
                 'satuan' => $it->barang?->satuan,

@@ -58,6 +58,10 @@ class Index extends Component
     public $noDokumen;
     public $tglDokumen;
     public $keterangan;
+
+    // ── Tambah Ruangan langsung dari form Pemakaian ──
+    public $ruanganModalOpen = false;
+    public $namaRuanganBaru;
     public array $itemDipilih = [];
     public $barangId;
     public $kuantitasBaru;
@@ -256,6 +260,62 @@ class Index extends Component
         ])->all();
 
         $this->isModalOpen = true;
+    }
+
+    public function bukaRuangan()
+    {
+        if (! $this->izinkanRute('persediaan.ruangan.index', 'boleh_tambah')) {
+            session()->flash('error', 'Anda tidak memiliki izin menambah Ruangan.');
+            return;
+        }
+
+        $this->namaRuanganBaru = null;
+        $this->resetValidation('namaRuanganBaru');
+        $this->ruanganModalOpen = true;
+    }
+
+    public function simpanRuangan()
+    {
+        if (! $this->izinkanRute('persediaan.ruangan.index', 'boleh_tambah')) {
+            $this->ruanganModalOpen = false;
+            session()->flash('error', 'Anda tidak memiliki izin menambah Ruangan.');
+            return;
+        }
+
+        $user = auth()->user();
+        if (! $user->isSuperAdmin() && ! $user->isAdmin()) {
+            $this->opdId = $user->pegawai?->opd_id;
+            $this->unitKerjaId = $user->unitKerjaScopeId();
+        }
+        if (! $this->opdId) {
+            session()->flash('error', 'Pilih OPD dulu.');
+            return;
+        }
+
+        $this->validate(['namaRuanganBaru' => 'required|string|max:100'], [
+            'required' => 'Nama Ruangan wajib diisi.',
+            'max' => 'Nama Ruangan terlalu panjang (maks :max karakter).',
+        ]);
+        $nama = trim($this->namaRuanganBaru);
+
+        if (Ruangan::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->where('nama', $nama)->exists()) {
+            $this->addError('namaRuanganBaru', 'Ruangan dengan nama ini sudah ada. Pilih dari daftar.');
+            return;
+        }
+
+        $ruangan = Ruangan::buatDenganKode([
+            'opd_id' => $this->opdId,
+            'unit_kerja_id' => $this->unitKerjaId,
+            'nama' => $nama,
+            'status_aktif' => true,
+            'dibuat_oleh' => auth()->id(),
+        ]);
+        UserActivityLogger::log('tambah', 'persediaan', 'ruangan', "Menambah data Ruangan baru: {$nama} ({$ruangan->kode})", 'Ruangan', $ruangan->id, $nama);
+
+        $this->ruanganId = $ruangan->id;
+        $this->ruanganModalOpen = false;
+        $this->resetValidation('ruanganId');
+        session()->flash('success', 'Ruangan ditambahkan dan dipilih.');
     }
 
     public function updatedBarangId($value)

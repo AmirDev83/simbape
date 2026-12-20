@@ -119,6 +119,12 @@ class Index extends Component
         });
     }
 
+    /** Order dibuat dari halaman ini -> muat ulang daftar (status RKA berubah). */
+    #[\Livewire\Attributes\On('order-dibuat')]
+    public function segarkanSetelahOrder(): void
+    {
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -175,6 +181,7 @@ class Index extends Component
             : collect();
 
         return view('livewire.persediaan.rencana-anggaran.index', [
+            'ppkAda' => $this->opdId && \App\Models\DataPengurusPekerjaan::ppk($this->opdId, $this->unitKerjaId) !== null,
             'istimewa' => $istimewa,
             'opds' => Opd::where('status_aktif', true)->orderBy('nama')->get(),
             'opd' => $opd,
@@ -189,6 +196,7 @@ class Index extends Component
             'detailRka' => $detailRka,
             'detailList' => $detailList,
             'barangList' => $barangList,
+            'bolehOrder' => $this->izinkanRute('persediaan.pengadaan.index', 'boleh_tambah'),
         ])->layout('layouts.app');
     }
 

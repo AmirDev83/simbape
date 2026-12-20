@@ -100,6 +100,13 @@
                     <input wire:model.live.debounce.500ms="cari" type="text" class="form-input pl-10" placeholder="Cari No RKA/dokumen, kegiatan, rekening, sumber dana...">
                 </div>
             </div>
+            @if($bolehOrder && ! $ppkAda)
+        <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-2">
+            <span><strong>PPK belum ditetapkan</strong> untuk OPD/UPT ini, jadi Order Barang belum bisa dibuat.</span>
+            <a href="{{ route('persediaan.data-pengurus-pekerjaan.index', array_filter(['opdId' => $opdId, 'unitKerjaId' => $unitKerjaId])) }}" wire:navigate class="font-semibold underline">Isi di Data Pengurus Pekerjaan</a>
+        </div>
+    @endif
+
             <div class="overflow-x-auto rounded-lg border border-bg-elevated">
                 <table class="table-simbape w-full">
                     <thead>
@@ -111,6 +118,7 @@
                             <th>Item Barang</th>
                             <th class="text-right">Pagu / Rincian</th>
                             <th class="text-center">Status</th>
+                            @if($bolehOrder)<th></th>@endif
                         </tr>
                     </thead>
                     <tbody>
@@ -149,9 +157,16 @@
                                         <span class="badge-status bg-blue-50 text-blue-600 border-blue-200">{{ ucfirst($rka->status) }}</span>
                                     @endif
                                 </td>
+                                @if($bolehOrder)
+                                    <td class="text-right">
+                                        @if(in_array($rka->status, ['draft', 'diproses'], true) && $rka->detail_count > 0)
+                                            <button type="button" wire:click="$dispatch('buka-order', { rkaId: {{ $rka->id }} })" class="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50 disabled:cursor-not-allowed" @disabled(! $ppkAda && ! $rka->pptk_id)>Order</button>
+                                        @endif
+                                    </td>
+                                @endif
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="text-center text-slate-500 text-sm py-8">Belum ada RKA di tahun {{ $tahunAnggaran }}. RKA dimasukkan lewat menu Import RKA.</td></tr>
+                            <tr><td colspan="{{ $bolehOrder ? 8 : 7 }}" class="text-center text-slate-500 text-sm py-8">Belum ada RKA di tahun {{ $tahunAnggaran }}. RKA dimasukkan lewat menu Import RKA.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -192,6 +207,8 @@
                     <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-sm text-amber-700">RKA ini sudah tidak berstatus Draft — detail tidak dapat diubah lagi.</div>
                 @elseif(! $detailRka || ! $this->bolehKoreksi())
                     {{-- Rincian hasil import hanya bisa dikoreksi Super Admin; lainnya read-only. --}}
+                @elseif(! $editDetailId && ($detailRka->pagu_anggaran - $detailRka->total_rincian) <= 0)
+                    <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-sm text-amber-700">Pagu sudah terpakai seluruhnya. Untuk menambah barang lain, kurangi atau hapus barang yang ada dulu.</div>
                 @else
                     <div class="border border-bg-elevated rounded-lg p-3 space-y-3">
                         <div>
@@ -270,4 +287,8 @@
         </div>
     </div>
 
+
+    @if($bolehOrder)
+        <livewire:persediaan.pengadaan.form-order />
+    @endif
 </div>

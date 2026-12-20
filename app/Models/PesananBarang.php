@@ -39,7 +39,7 @@ class PesananBarang extends Model
 
     protected $fillable = [
         'opd_id', 'unit_kerja_id', 'rencana_anggaran_id', 'pptk_id',
-        'rekanan_id', 'no_pesanan', 'no_order', 'tgl_pesanan', 'jenis', 'status',
+        'rekanan_id', 'no_pesanan', 'no_order', 'tgl_pesanan', 'jenis', 'status', 'stok_masuk_pada',
         'no_spmk', 'tgl_spmk',
         'no_pembelian', 'tgl_pembelian',
         'panitia_pph_id', 'no_surat_tugas', 'tgl_surat_tugas',
@@ -83,6 +83,7 @@ class PesananBarang extends Model
             'tgl_bastb' => 'date',
             'tgl_bapeb' => 'date',
             'tgl_bku' => 'date',
+            'stok_masuk_pada' => 'datetime',
             'dibatalkan_pada' => 'datetime',
         ];
     }
@@ -99,6 +100,54 @@ class PesananBarang extends Model
         }
 
         return self::STATUS_URUTAN[$indeks + 1];
+    }
+
+    /** Stok gudang bertambah begitu Order disimpan; tahap 2-7 hanya administrasi. Sekali saja. */
+    public function masukkanStok(int $userId): void
+    {
+        if ($this->stok_masuk_pada) {
+            return;
+        }
+
+        $this->mutasiStok($userId, 1);
+        $this->update(['stok_masuk_pada' => now()]);
+    }
+
+    /** Order dibatalkan: tarik kembali stok yg sudah masuk. */
+    public function tarikStok(int $userId): void
+    {
+        if (! $this->stok_masuk_pada) {
+            return;
+        }
+
+        $this->mutasiStok($userId, -1);
+        $this->update(['stok_masuk_pada' => null]);
+    }
+
+    /** Nama barang pertama yg stoknya sudah kurang dari jumlah order (sudah dipakai), atau null. */
+    public function barangSudahDipakai(): ?string
+    {
+        $stok = StokOpname::stokTerkini($this->opd_id, $this->unit_kerja_id)->keyBy('barang_id');
+
+        foreach ($this->item()->with('barang')->get()->groupBy('barang_id') as $barangId => $baris) {
+            if (round((float) ($stok[$barangId]->qty_akhir ?? 0) - (float) $baris->sum('kuantitas'), 2) < 0) {
+                return $baris->first()->barang?->nama;
+            }
+        }
+
+        return null;
+    }
+
+    private function mutasiStok(int $userId, int $arah): void
+    {
+        foreach ($this->item()->with('barang.jenisBarang')->get() as $item) {
+            StokOpname::upsertMutasi(
+                (int) now()->format('Y'), (int) now()->format('n'), $this->opd_id, $this->unit_kerja_id, $item->barang_id,
+                'masuk', $arah * (float) $item->kuantitas, $arah * (float) $item->subtotal,
+                $item->barang?->nama, $item->barang?->satuan, $item->barang?->jenisBarang?->nama,
+                (float) $item->harga_satuan, $userId,
+            );
+        }
     }
 
     public function opd(): BelongsTo

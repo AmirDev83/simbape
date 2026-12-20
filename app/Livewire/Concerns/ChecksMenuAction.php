@@ -64,13 +64,18 @@ trait ChecksMenuAction
      */
     public function izinkan(string $aksi): bool
     {
+        return $this->izinkanRute($this->izinRouteName ?? request()->route()?->getName(), $aksi);
+    }
+
+    /** Sama dgn izinkan(), utk aksi milik menu LAIN (mis. tombol Order di halaman Data RKA). */
+    public function izinkanRute(?string $routeName, string $aksi): bool
+    {
         $user = auth()->user();
 
         if (! $user || $user->isSuperAdmin()) {
             return true;
         }
 
-        $routeName = $this->izinRouteName ?? request()->route()?->getName();
         if (! $routeName) {
             return true;
         }

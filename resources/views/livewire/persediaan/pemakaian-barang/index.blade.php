@@ -156,13 +156,20 @@
                     {{-- Kolom kiri: Data Pemakaian --}}
                     <div class="space-y-3">
                         <div>
-                            <label class="form-label">Ruangan Tujuan *</label>
-                            <x-searchable-select
-                                wire-model="ruanganId"
-                                :options="$ruanganList"
-                                placeholder="Pilih Ruangan"
-                                :selected-label="$ruanganList->firstWhere('id', $ruanganId)?->nama"
-                                empty-text="Belum ada data Ruangan aktif -- tambahkan dulu di menu Data Ruangan." />
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="form-label">Ruangan Tujuan *</label>
+                                @if($this->izinkanRute('persediaan.ruangan.index', 'boleh_tambah'))
+                                    <button type="button" wire:click="bukaRuangan" class="mb-1.5 text-xs font-semibold text-primary hover:underline">+ Tambah ruangan</button>
+                                @endif
+                            </div>
+                            <div wire:key="pemakaian-ruangan-{{ $ruanganList->count() }}-{{ $ruanganId }}">
+                                <x-searchable-select
+                                    wire-model="ruanganId"
+                                    :options="$ruanganList"
+                                    placeholder="Pilih Ruangan"
+                                    :selected-label="$ruanganList->firstWhere('id', $ruanganId)?->nama"
+                                    empty-text="Belum ada data Ruangan aktif." />
+                            </div>
                             @error('ruanganId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -278,6 +285,29 @@
                             <span wire:loading wire:target="store">Menyimpan...</span>
                         </button>
                     @endunless
+                </div>
+            </form>
+        </div>
+    </div>
+    {{-- Tambah Ruangan cepat (saudara modal Pemakaian, bukan nested) --}}
+    <div wire:key="pemakaian-ruangan-modal" x-data="{ show: @entangle('ruanganModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
+        <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-md my-auto animate-fade-in">
+            <div class="px-6 py-4 rounded-t-xl bg-gradient-to-r from-primary to-primary-hover">
+                <h3 class="text-base font-bold text-white leading-tight">Tambah Ruangan</h3>
+                <p class="text-xs text-white/75 leading-tight">Kode dibuat otomatis; ruangan langsung terpilih</p>
+            </div>
+            <form wire:submit="simpanRuangan">
+                <div class="p-6">
+                    <label class="form-label">Nama Ruangan *</label>
+                    <input type="text" wire:model="namaRuanganBaru" maxlength="100" class="form-input" placeholder="cth. Ruang Kepegawaian">
+                    @error('namaRuanganBaru') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
+                </div>
+                <div class="px-6 py-3 border-t border-bg-elevated flex justify-end gap-3 bg-slate-50 rounded-b-xl">
+                    <button type="button" @click="show = false" class="btn-ghost">Batal</button>
+                    <button type="submit" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="simpanRuangan">
+                        <x-spinner target="simpanRuangan" />
+                        Simpan &amp; Pilih
+                    </button>
                 </div>
             </form>
         </div>

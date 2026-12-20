@@ -25,6 +25,12 @@ class DataPengurusPekerjaan extends Model
      */
     const JABATAN_LINTAS_OPD = ['ppk'];
 
+    /** PPK yg berlaku utk OPD (unitKerjaId null) atau UPT tertentu -- syarat membuat Order Barang. */
+    public static function ppk($opdId, $unitKerjaId): ?self
+    {
+        return static::with('pegawai')->where('opd_id', $opdId)->where('unit_kerja_id', $unitKerjaId)->where('jabatan', 'ppk')->first();
+    }
+
     protected $fillable = [
         'opd_id', 'unit_kerja_id', 'jabatan', 'pegawai_id', 'dibuat_oleh',
     ];

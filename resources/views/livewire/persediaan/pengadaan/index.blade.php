@@ -18,9 +18,8 @@
                     @endforeach
                 </select>
                 @if($this->izinkan('boleh_tambah'))
-                    <button wire:click="bukaTambah" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm" wire:loading.attr="disabled" wire:target="bukaTambah">
-                        <x-spinner target="bukaTambah" class="w-4 h-4 text-primary" />
-                        <svg wire:loading.remove wire:target="bukaTambah" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                    <button wire:click="$dispatch('buka-order', { opdId: {{ (int) $opd->id }}, unitKerjaId: {{ $unitKerjaId ? (int) $unitKerjaId : 'null' }} })" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed" @disabled(! $ppkAda)>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
                         Tambah Order Barang
                     </button>
                 @endif
@@ -34,6 +33,13 @@
         :opd="$opd"
         :unit-kerja-list="$unitKerjaList"
         :unit-kerja-terpilih="$unitKerjaTerpilih" />
+
+    @if($opd && ! $ppkAda)
+        <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-2">
+            <span><strong>PPK belum ditetapkan</strong> untuk OPD/UPT ini, jadi Order Barang belum bisa dibuat.</span>
+            <a href="{{ route('persediaan.data-pengurus-pekerjaan.index', array_filter(['opdId' => $opdId, 'unitKerjaId' => $unitKerjaId])) }}" wire:navigate class="font-semibold underline">Isi di Data Pengurus Pekerjaan</a>
+        </div>
+    @endif
 
     @if(! $opd)
         <div class="card-simbape p-8 text-center text-slate-500 text-sm mt-4">Pilih OPD dulu di atas.</div>
@@ -164,281 +170,7 @@
         </div>
     @endif
 
-    {{-- ═══ Modal Tahap 1: Tambah Order Barang ═══ --}}
-    {{-- Penjaga "barang belum disimpan": tutup (X/Batal) minta konfirmasi bila daftar tidak kosong;
-         refresh/tutup tab (beforeunload) & pindah menu (livewire:navigate) juga diperingatkan.
-         Klik di luar modal TIDAK menutup (sengaja, khusus form ini). --}}
-    <div wire:key="pengadaan-tambah-modal"
-         x-data="{
-            show: @entangle('isModalOpen'),
-            async tutup() {
-                const n = this.$wire.itemDipilih.length;
-                if (n > 0 && !(await konfirmasi('Ada ' + n + ' barang yang belum disimpan. Tutup dan buang semuanya?', 'Ya, Buang', 'Kembali'))) return;
-                this.show = false;
-                this.$wire.batalForm();
-            }
-         }"
-         x-on:beforeunload.window="if (show && $wire.itemDipilih.length > 0) { $event.preventDefault(); $event.returnValue = ''; }"
-         x-on:livewire:navigate.window="if (show && $wire.itemDipilih.length > 0 && !confirm('Ada barang yang belum disimpan. Tinggalkan halaman ini?')) $event.preventDefault()"
-         x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">
-        <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-5xl my-auto animate-fade-in">
-            <div class="px-6 py-4 flex items-center gap-3 rounded-t-xl bg-gradient-to-r from-primary to-primary-hover">
-                <div class="w-10 h-10 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                </div>
-                <div class="min-w-0 flex-1">
-                    <h3 class="text-base font-bold text-white leading-tight">Tambah Order Barang</h3>
-                    <p class="text-xs text-white/75 leading-tight">Tahap 1 dari 7 -- pilih RKA, Rekanan, dan barang yang dipesan</p>
-                </div>
-                <button type="button" @click="tutup()" class="text-white/80 hover:text-white transition-colors shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <form wire:submit="store" class="flex flex-col max-h-[85vh]">
-                <div class="p-6 overflow-y-auto">
-                    {{-- RKA -- 1 BARIS PENUH (bukan di dalam kolom sempit),
-                         supaya nama kegiatan yang panjang kelihatan utuh, gak
-                         terpotong "..." (dikoreksi user 2026-08-15). Begitu
-                         dipilih, tampilkan konteksnya LANGSUNG (kegiatan/PPTK/
-                         sisa pagu) supaya operator yakin sudah pilih RKA yang
-                         benar sebelum lanjut ke pemilihan barang. --}}
-                    <div class="mb-5">
-                        <label class="form-label">Rencana Kebutuhan Anggaran (RKA) *</label>
-                        @if(! empty($itemDipilih))
-                            {{-- RKA terkunci selama ada barang terpilih (barang terikat ke RKA); ganti = buang barang, dgn konfirmasi. --}}
-                            <div class="flex items-center gap-2">
-                                <div class="form-input bg-slate-50 flex-1 min-w-0 truncate">{{ $rkaTersedia->firstWhere('id', $rencanaAnggaranId)?->nama ?? $rkaTerpilih?->no_rka }}</div>
-                                <button type="button" class="btn-ghost shrink-0"
-                                    @click="konfirmasi('Ganti RKA akan membuang ' + $wire.itemDipilih.length + ' barang yang sudah dipilih. Lanjutkan?', 'Ya, Ganti RKA', 'Kembali').then(ok => ok && $wire.gantiRka())">Ganti RKA</button>
-                            </div>
-                        @else
-                            <x-searchable-select
-                                wire-model="rencanaAnggaranId"
-                                :options="$rkaTersedia"
-                                placeholder="Pilih RKA yang masih ada sisa pagu"
-                                :selected-label="$rkaTersedia->firstWhere('id', $rencanaAnggaranId)?->nama"
-                                empty-text="Tidak ada RKA yang tersedia (draft/diproses dengan sisa pagu)." />
-                        @endif
-                        @error('rencanaAnggaranId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-
-                        @if($rkaTerpilih)
-                            <div class="mt-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-4 py-3 flex flex-wrap items-end justify-between gap-3">
-                                <div class="min-w-0">
-                                    <p class="text-[11px] uppercase tracking-wide text-emerald-700/70 font-semibold">PPTK</p>
-                                    <p class="text-sm font-medium text-slate-800 truncate">{{ $rkaTerpilih->pptk?->nama }}</p>
-                                </div>
-                                <div class="text-right shrink-0">
-                                    <p class="text-[11px] uppercase tracking-wide text-emerald-700/70 font-semibold">Sisa Pagu RKA</p>
-                                    <p class="text-sm font-mono font-semibold text-emerald-700">Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</p>
-                                </div>
-                            </div>
-                        @endif
-                    </div>
-
-                {{-- Baris 1 -- kiri Rekanan, kanan Jenis/No Pesanan/Tanggal.
-                     Barang yang Dipesan DIPINDAH ke baris terpisah di bawah
-                     (bukan kolom kanan lagi) supaya melebar penuh -- nama
-                     barang & tombol Tambah (sekarang icon "+" saja) gak
-                     sempit lagi (dikoreksi user 2026-08-15). "Kegiatan" di
-                     kotak info RKA di atas juga dihapus, sudah terwakili
-                     label RKA terpilih sendiri -- gak perlu diulang. --}}
-                <div class="mb-5">
-                    <p class="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-2">Detail Pesanan</p>
-                    <div class="grid md:grid-cols-2 gap-6">
-                        <div>
-                            <label class="form-label">Rekanan *</label>
-                            <x-searchable-select
-                                wire-model="rekananId"
-                                :options="$rekananList"
-                                placeholder="Pilih Rekanan"
-                                :selected-label="$rekananList->firstWhere('id', $rekananId)?->nama"
-                                empty-text="Belum ada data Rekanan aktif." />
-                            @error('rekananId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div class="flex flex-wrap gap-3">
-                            <div class="w-28 shrink-0">
-                                <label class="form-label">Jenis *</label>
-                                <select wire:model="jenis" class="form-input">
-                                    <option value="barang">Barang</option>
-                                    <option value="jasa">Jasa</option>
-                                </select>
-                            </div>
-                            <div class="flex-1 min-w-[10rem]">
-                                <label class="form-label">No Pesanan *</label>
-                                <input type="text" wire:model="noPesanan" class="form-input" placeholder="cth. 020/SP/0252/2026">
-                                @error('noPesanan') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                            </div>
-                            <div class="w-36 shrink-0">
-                                <label class="form-label">Tanggal *</label>
-                                <input type="date" wire:model="tglPesanan" class="form-input">
-                                @error('tglPesanan') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Baris 2 -- Daftar barang (HANYA daftar + tombol "Pilih Barang"; input barang ada di modal kedua) --}}
-                    <div>
-                        <div class="flex items-center justify-between gap-3 mb-2">
-                            <label class="form-label !mb-0">Barang yang Dipesan *</label>
-                            @if($rencanaAnggaranId)
-                                <button type="button" wire:click="bukaPilihBarang" class="btn-primary !py-1.5 text-sm flex items-center gap-2" wire:loading.attr="disabled" wire:target="bukaPilihBarang">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0l-2 8H6l-2-8m16 0H4"></path></svg>
-                                    Pilih Barang
-                                </button>
-                            @endif
-                        </div>
-
-                        @if(! $rencanaAnggaranId)
-                            <div class="rounded-lg border border-dashed border-bg-elevated bg-slate-50/60 py-10 flex flex-col items-center gap-1.5 text-center">
-                                <svg class="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0l-2 8H6l-2-8m16 0H4"></path></svg>
-                                <p class="text-xs text-slate-500 max-w-[14rem]">Pilih RKA dulu di atas untuk memilih barang yang bisa dipesan.</p>
-                            </div>
-                        @else
-                            {{-- Satu area gulir saja (modal ini); ringkasan jumlah/total ada di footer yg selalu tampak. --}}
-                            <div class="divide-y divide-bg-elevated rounded-lg border border-bg-elevated">
-                                @forelse($itemDipilih as $i => $it)
-                                    <div class="p-3" wire:key="item-order-{{ $it['rencanaAnggaranDetailId'] }}">
-                                        <p class="text-sm font-medium text-slate-800" title="{{ $it['nama'] }}">{{ $it['nama'] }}</p>
-                                        <div class="flex items-center justify-between gap-3 mt-1">
-                                            <p class="text-xs text-slate-500">
-                                                {{ $it['satuan'] }} ·
-                                                {{ rtrim(rtrim(number_format($it['kuantitas'], 2, ',', '.'), '0'), ',') }} × Rp {{ number_format($it['harga'], 0, ',', '.') }}
-                                                = <span class="font-mono font-medium text-slate-700">Rp {{ number_format($it['subtotal'], 0, ',', '.') }}</span>
-                                            </p>
-                                            <div class="flex items-center gap-1.5 shrink-0">
-                                                <button type="button" wire:click="editItem({{ $i }})" class="p-1.5 rounded bg-primary/10 text-primary hover:bg-primary/20 transition-colors" title="Ubah kuantitas/harga">
-                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                                                </button>
-                                                <button type="button" wire:click="hapusItemDariStaging({{ $i }})" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
-                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                @empty
-                                    <div class="text-center text-slate-500 text-sm py-8">Belum ada barang. Klik <strong>Pilih Barang</strong> untuk menambahkan.</div>
-                                @endforelse
-                            </div>
-                            @if($totalDipilih > $sisaPaguTerpilih)
-                                <div class="mt-2 px-3 py-2 rounded-lg bg-red-50 border border-red-200 text-xs text-red-600 flex items-center gap-1.5">
-                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-                                    Melebihi sisa pagu RKA (Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}) -- kurangi kuantitas/harga atau hapus baris sebelum menyimpan.
-                                </div>
-                            @endif
-                        @endif
-                        @error('rencanaAnggaranId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                    </div>
-                </div>
-                {{-- Footer: ringkasan SELALU tampak (di luar area gulir) + tombol --}}
-                <div class="px-6 py-3 border-t border-bg-elevated flex flex-wrap items-center justify-between gap-3 bg-slate-50 rounded-b-xl">
-                    <div class="text-sm flex flex-wrap items-center gap-x-4 gap-y-1">
-                        @if(! empty($itemDipilih))
-                            <span class="font-semibold text-slate-700">{{ count($itemDipilih) }} barang</span>
-                            <span class="text-slate-600">Total <span class="font-mono font-semibold {{ $totalDipilih > $sisaPaguTerpilih ? 'text-red-500' : 'text-slate-800' }}">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span></span>
-                            <span class="text-slate-500 text-xs">Sisa pagu RKA Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</span>
-                            <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold">Belum disimpan</span>
-                        @else
-                            <span class="text-slate-400 text-xs">Belum ada barang dipilih</span>
-                        @endif
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <button type="button" @click="tutup()" class="btn-ghost">Batal</button>
-                        <button type="submit" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="store">
-                            <x-spinner target="store" />
-                            <span wire:loading.remove wire:target="store">Simpan</span>
-                            <span wire:loading wire:target="store">Menyimpan...</span>
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    {{-- ═══ Modal kedua: Pilih Barang (SAUDARA modal Order di atas, BUKAN nested di dalamnya --
-         hindari jebakan overflow/x-show/Alpine bersarang). "Tambah Barang" = masuk daftar & modal
-         tetap terbuka utk barang berikutnya; "Selesai" = kembali ke form Order. ═══ --}}
-    @php $detailTerpilih = $barangDetailId ? $itemTersedia->firstWhere('id', $barangDetailId) : null; @endphp
-    <div wire:key="pengadaan-pilih-barang-modal" x-data="{ show: @entangle('pilihBarangModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
-        <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-5xl my-auto animate-fade-in">
-            <div class="px-6 py-4 flex items-center gap-3 rounded-t-xl bg-gradient-to-r from-primary to-primary-hover">
-                <div class="min-w-0 flex-1">
-                    <h3 class="text-base font-bold text-white leading-tight">{{ $editDetailId !== null ? 'Ubah Barang' : 'Pilih Barang' }}</h3>
-                    <p class="text-xs text-white/75 leading-tight truncate">{{ $rkaTerpilih?->no_rka }} · Sisa pagu RKA Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</p>
-                </div>
-                <button type="button" @click="show = false; $wire.tutupPilihBarang()" class="text-white/80 hover:text-white transition-colors shrink-0">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <form wire:submit="tambahItemKeStaging">
-                <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
-                    <div class="border border-bg-elevated rounded-lg p-3 flex flex-wrap items-end gap-3">
-                        <div class="flex-1 min-w-[16rem]">
-                            <label class="text-[11px] text-slate-500">Barang</label>
-                            <x-searchable-select
-                                wire-model="barangDetailId"
-                                :options="$itemTersedia"
-                                placeholder="Cari & pilih barang dari RKA ini"
-                                :selected-label="$detailTerpilih?->nama"
-                                empty-text="Semua barang RKA ini sudah ditambahkan / sisa kuantitas habis." />
-                            @error('barangDetailId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div class="w-28 shrink-0">
-                            <label class="text-[11px] text-slate-500">Kuantitas</label>
-                            <input type="number" step="0.01" wire:model="kuantitasBaru" class="form-input">
-                            @error('kuantitasBaru') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div class="w-40 shrink-0">
-                            <label class="text-[11px] text-slate-500">Harga Order</label>
-                            <input type="number" step="0.01" wire:model="hargaBaru" class="form-input">
-                            @error('hargaBaru') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <button type="submit" class="btn-primary shrink-0 !px-3" wire:loading.attr="disabled" wire:target="tambahItemKeStaging" title="{{ $editDetailId !== null ? 'Perbarui barang' : 'Tambah barang ke daftar' }}">
-                            <x-spinner target="tambahItemKeStaging" class="w-4 h-4" />
-                            <span wire:loading.remove wire:target="tambahItemKeStaging">
-                                @if($editDetailId !== null)
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                                @else
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path></svg>
-                                @endif
-                            </span>
-                        </button>
-                    </div>
-                    @if($detailTerpilih)
-                        <p class="text-xs text-slate-500">
-                            Harga RKA <span class="font-mono text-slate-700">Rp {{ number_format($detailTerpilih->harga_satuan, 0, ',', '.') }}</span>
-                            · Sisa kuantitas <span class="font-mono text-slate-700">{{ rtrim(rtrim(number_format($detailTerpilih->sisa_kuantitas, 2, ',', '.'), '0'), ',') }} {{ $detailTerpilih->barang?->satuan }}</span>
-                        </p>
-                    @endif
-
-                    <div>
-                        <p class="text-[11px] uppercase tracking-wide text-slate-400 font-semibold mb-1.5">Sudah masuk daftar ({{ count($itemDipilih) }})</p>
-                        <div class="divide-y divide-bg-elevated rounded-lg border border-bg-elevated max-h-56 overflow-y-auto">
-                            @forelse($itemDipilih as $it)
-                                <div class="px-3 py-2 flex items-center justify-between gap-3">
-                                    <span class="text-sm text-slate-700 truncate" title="{{ $it['nama'] }}">{{ $it['nama'] }}</span>
-                                    <span class="text-xs font-mono text-slate-600 shrink-0">{{ rtrim(rtrim(number_format($it['kuantitas'], 2, ',', '.'), '0'), ',') }} × Rp {{ number_format($it['harga'], 0, ',', '.') }} = Rp {{ number_format($it['subtotal'], 0, ',', '.') }}</span>
-                                </div>
-                            @empty
-                                <div class="text-center text-slate-400 text-xs py-4">Belum ada.</div>
-                            @endforelse
-                        </div>
-                    </div>
-                </div>
-                <div class="px-6 py-3 border-t border-bg-elevated flex flex-wrap items-center justify-between gap-3 bg-slate-50 rounded-b-xl">
-                    <div class="text-sm flex flex-wrap items-center gap-x-4 gap-y-1">
-                        <span class="font-semibold text-slate-700">{{ count($itemDipilih) }} barang</span>
-                        <span class="text-slate-600">Total <span class="font-mono font-semibold {{ $totalDipilih > $sisaPaguTerpilih ? 'text-red-500' : 'text-slate-800' }}">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span></span>
-                        @if($totalDipilih > $sisaPaguTerpilih)
-                            <span class="text-xs text-red-500">Melebihi sisa pagu RKA</span>
-                        @endif
-                    </div>
-                    {{-- Satu tombol saja di footer: Selesai. Tambah/Perbarui = tombol "+" sejajar isian. --}}
-                    <button type="button" @click="show = false; $wire.tutupPilihBarang()" class="btn-primary">{{ $editDetailId !== null ? 'Batal Ubah' : 'Selesai' }}</button>
-                </div>
-            </form>
-        </div>
-    </div>
+    <livewire:persediaan.pengadaan.form-order />
 
     {{-- ═══ Modal Detail (rekap 6 tahap + tombol Proses Selanjutnya) ═══ --}}
     <div wire:key="pengadaan-detail-modal" x-data="{ show: @entangle('detailModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">
@@ -672,7 +404,7 @@
                             @break
 
                         @case('selesai')
-                            <div class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-700">Tahap terakhir -- stok gudang akan bertambah otomatis begitu disimpan.</div>
+                            <div class="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-sm text-emerald-700">Tahap terakhir -- kelengkapan administrasi. Stok gudang sudah bertambah sejak Order disimpan.</div>
                             {{-- Penerima OTOMATIS dari Pengurus Barang OPD/UPT ini --
                                  BUKAN dipilih manual (dikoreksi user 2026-08-15:
                                  "harusnya sesuai pegawai penerima barang" -- sama
