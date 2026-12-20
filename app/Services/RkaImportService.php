@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Pengguna;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use RuntimeException;
 
@@ -60,6 +61,7 @@ class RkaImportService
     private array $opdKompak = [];
     private array $ukKompak = [];
     private array $kelompokSsh = [];
+    private ?int $riwayatId = null;
 
     /**
      * @param bool $subUnitOpdSebagaiUpt DEFAULT true (keputusan user 2026-11-12: di SIPD sub unit = bagian dari
@@ -74,7 +76,7 @@ class RkaImportService
     {
     }
 
-    public function jalankan(string $path, bool $dryRun = false): array
+    public function jalankan(string $path, bool $dryRun = false, ?string $namaFile = null): array
     {
         // Import massal = hanya Super Admin (user null = CLI artisan, operator server).
         if ($this->user && ! $this->user->isSuperAdmin()) {
@@ -90,11 +92,19 @@ class RkaImportService
 
         DB::beginTransaction();
         try {
+            $this->riwayatId = DB::table('riwayat_import_rka')->insertGetId([
+                'nama_file' => $namaFile ?? basename($path),
+                'dibuat_oleh' => $this->user?->id,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
             $this->proses($baris, $ssh);
 
             if ($dryRun) {
                 DB::rollBack();
             } else {
+                $this->simpanRiwayat($path, $baris);
                 DB::commit();
             }
         } catch (\Throwable $e) {
@@ -108,6 +118,26 @@ class RkaImportService
         $this->laporan['tanpa_harga'] = array_slice($this->laporan['tanpa_harga'], 0, 200);
 
         return $this->laporan;
+    }
+
+    /** Lengkapi baris riwayat + simpan salinan file aslinya. */
+    private function simpanRiwayat(string $path, array $baris): void
+    {
+        $tujuan = "rka-import/{$this->riwayatId}-" . now()->format('Ymd_His') . '.xlsx';
+        if (! Storage::disk('dokumen_internal')->put($tujuan, file_get_contents($path))) {
+            throw new RuntimeException('File import gagal disimpan.');
+        }
+
+        DB::table('riwayat_import_rka')->where('id', $this->riwayatId)->update([
+            'path_file' => $tujuan,
+            'tahun_anggaran' => mb_substr(implode(', ', array_unique(array_column($baris, 'TAHUN'))), 0, 50),
+            'baris_total' => $this->laporan['baris_total'],
+            'rka_dibuat' => $this->laporan['rka_dibuat'],
+            'rka_dilewati' => $this->laporan['rka_dilewati'],
+            'detail_dibuat' => $this->laporan['detail_dibuat'],
+            'total_pagu' => $this->laporan['total_pagu_dibuat'],
+            'ditolak' => json_encode(array_values($this->laporan['ditolak'])),
+        ]);
     }
 
     // ─── Baca file ──────────────────────────────────────────────────────
@@ -457,6 +487,7 @@ class RkaImportService
             'rincian_bulanan' => json_encode(array_fill(0, 12, 0)),
             'pptk_id' => $ppk ?: null,
             'status' => 'draft',
+            'riwayat_import_id' => $this->riwayatId,
             'dibuat_oleh' => $this->user?->id,
             'created_at' => now(),
             'updated_at' => now(),

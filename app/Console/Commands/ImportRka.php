@@ -20,7 +20,7 @@ class ImportRka extends Command
             return self::FAILURE;
         }
 
-        $laporan = (new RkaImportService(null, ! $this->option('sub-unit-sebagai-opd')))->jalankan($path, (bool) $this->option('simulasi'));
+        $laporan = (new RkaImportService(null, ! $this->option('sub-unit-sebagai-opd')))->jalankan($path, (bool) $this->option('simulasi'), basename($path));
 
         $this->line(json_encode($laporan, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 

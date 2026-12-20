@@ -37,7 +37,9 @@
                 ->pluck('menu_id')
                 ->toArray();
             // Selalu sertakan menu parent (grup) agar bisa ditampilkan
-            $semuaMenu = $semuaMenu->filter(fn($m) => $m->induk_id === null || in_array($m->id, $userMenuIds));
+            $semuaMenu = $semuaMenu->filter(fn($m) => $m->induk_id === null || in_array($m->id, $userMenuIds))
+                // Menu induk selalu tampil; Import RKA khusus Super Admin, jadi disaring.
+                ->reject(fn($m) => $m->nama_rute === 'persediaan.import-rka.index');
         }
 
         // Pisahkan menu induk dan sub-menu

@@ -94,6 +94,7 @@ Route::middleware(['auth', 'credentials.fresh'])->group(function () {
 
         // RKA (2026-08-09) -- header+detail, lihat FSD §9 v3.31-v3.33
         Route::get('rka', \App\Livewire\Persediaan\RencanaAnggaran\Index::class)->name('rencana-anggaran.index');
+        Route::get('import-rka', \App\Livewire\Persediaan\RencanaAnggaran\Riwayat::class)->name('import-rka.index');
 
         // Pengadaan (2026-08-14) -- 1 menu utk rantai 7 tahap Order Barang,
         // lihat memory session "pengadaan-order-barang-design" utk desain lengkap.

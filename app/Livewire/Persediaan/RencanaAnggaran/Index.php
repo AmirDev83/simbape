@@ -5,34 +5,22 @@ namespace App\Livewire\Persediaan\RencanaAnggaran;
 use App\Exports\RencanaAnggaranExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Barang;
-use App\Models\DataPengurusPekerjaan;
-use App\Models\KodeAnggaran;
 use App\Models\Opd;
 use App\Models\RencanaAnggaran;
 use App\Models\RencanaAnggaranDetail;
-use App\Models\SubKegiatanAnggaran;
-use App\Models\SumberDana;
 use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\Attributes\On;
-use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
 /**
  * RKA (Rencana Kebutuhan Anggaran) -- header (`rencana_anggaran`) + detail
  * per barang (`rencana_anggaran_detail`, pola invoice), lihat FSD §9
  * v3.31-v3.37.
- *
- * PPTK (kolom `pptk_id`, nama kolom SENGAJA tidak di-rename walau
- * sumbernya jabatan "PPK") TIDAK dipilih manual di form -- diambil
- * OTOMATIS dari `data_pengurus_pekerjaan` (`jabatan='ppk'`) milik OPD/UPT
- * yg sedang dibuka. Kalau belum ada PPK yg ditetapkan, simpan ditolak.
  *
  * `total_rincian` header SELALU dihitung ulang dari SUM(subtotal) baris
  * detail setiap kali detail berubah -- TIDAK PERNAH diketik manual, dan
@@ -44,15 +32,12 @@ use Livewire\WithPagination;
  * tahap lanjutan (proses/serah terima/selesai) itu nanti diubah OLEH
  * modul Pengadaan (belum dibangun), bukan dari sini.
  *
- * Detail barang dikelola dalam modal TERPISAH dari modal header, tapi
- * TETAP di komponen & route yg SAMA (bukan halaman/route baru) -- supaya
- * gak perlu menu-gate kedua (`EnsureMenuAccess` cuma menggerbang route yg
- * terdaftar di `menu.nama_rute`; route baru tanpa entri menu = TIDAK
- * TERGERBANG sama sekali, lubang keamanan nyata kalau dipisah).
+ * RKA hanya masuk lewat menu Import RKA; halaman ini untuk melihat. Rincian
+ * barang hanya bisa dikoreksi Super Admin (`bolehKoreksi()`).
  */
 class Index extends Component
 {
-    use ChecksMenuAction, WithFileUploads, WithPagination;
+    use ChecksMenuAction, WithPagination;
 
     #[Url]
     public $opdId = null;
@@ -65,15 +50,6 @@ class Index extends Component
 
     #[Url]
     public $cari = '';
-
-    public $isModalOpen = false;
-    public $editId;
-    public $subKegiatanId;
-    public $kodeAnggaranId;
-    public $sumberDanaId;
-    public $paguAnggaran;
-    public $noDokumen;
-    public $dokumenBukti;
 
     public $detailModalOpen = false;
     public $detailRkaId;
@@ -158,7 +134,6 @@ class Index extends Component
         $unitKerjaTerpilih = $this->unitKerjaId ? UnitKerja::find($this->unitKerjaId) : null;
 
         $daftar = collect();
-        $ppkAktif = null;
         $totalPaguAnggaran = 0;
         $totalRincianSemua = 0;
         $jumlahBarisRka = 0;
@@ -185,28 +160,7 @@ class Index extends Component
                 ->orderByDesc('id')
                 ->paginate(10);
 
-            $ppkAktif = DataPengurusPekerjaan::where('opd_id', $this->opdId)
-                ->where('unit_kerja_id', $this->unitKerjaId)
-                ->where('jabatan', 'ppk')
-                ->with('pegawai')
-                ->first();
         }
-
-        $subKegiatanList = $this->opdId
-            ? SubKegiatanAnggaran::where('opd_id', $this->opdId)->where('status_aktif', true)->orderBy('kode')->get()
-                ->map(fn ($s) => tap($s, fn ($s) => $s->nama = "{$s->kode} - {$s->nama}"))
-            : collect();
-
-        $kodeAnggaranList = KodeAnggaran::where('status_aktif', true)->orderBy('kode')->get()
-            ->map(fn ($k) => tap($k, fn ($k) => $k->nama = "{$k->kode} - {$k->nama}"));
-
-        $sumberDanaList = SumberDana::where('status_aktif', true)->orderBy('nama')->get()
-            ->map(fn ($s) => tap($s, fn ($s) => $s->nama = "{$s->kode} - {$s->nama}"));
-
-        // Lookup LANGSUNG by ID (bukan dari $daftar) -- sejak $daftar jadi
-        // hasil paginate+filter pencarian (v3.54), item yg lagi diedit bisa
-        // aja gak ada di halaman/hasil cari yg lagi tampil.
-        $itemEdit = $this->editId ? RencanaAnggaran::find($this->editId) : null;
 
         $detailRka = $this->detailRkaId ? RencanaAnggaran::with(['subKegiatan', 'sumberDana'])->find($this->detailRkaId) : null;
         $detailList = $detailRka
@@ -223,16 +177,11 @@ class Index extends Component
             'unitKerjaList' => $unitKerjaList,
             'unitKerjaTerpilih' => $unitKerjaTerpilih,
             'daftar' => $daftar,
-            'itemEdit' => $itemEdit,
             'totalPaguAnggaran' => $totalPaguAnggaran,
             'totalRincianSemua' => $totalRincianSemua,
             'jumlahBarisRka' => $jumlahBarisRka,
             'jumlahKegiatan' => $jumlahKegiatan,
-            'ppkAktif' => $ppkAktif,
             'tahunList' => range((int) date('Y') + 1, (int) date('Y') - 2),
-            'subKegiatanList' => $subKegiatanList,
-            'kodeAnggaranList' => $kodeAnggaranList,
-            'sumberDanaList' => $sumberDanaList,
             'detailRka' => $detailRka,
             'detailList' => $detailList,
             'barangList' => $barangList,
@@ -270,268 +219,12 @@ class Index extends Component
         return Excel::download(new RencanaAnggaranExport($query), $namaFile);
     }
 
-    public function bukaTambah()
-    {
-        if (! $this->opdId) {
-            session()->flash('error', 'Pilih OPD dulu.');
-            return;
-        }
+    // RKA hanya masuk lewat menu Import RKA -- di halaman ini tidak ada tambah/edit/hapus.
 
-        $this->resetHeaderFields();
-        $this->isModalOpen = true;
-    }
-
-    public function edit($id)
-    {
-        $item = RencanaAnggaran::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
-        if (! $item) {
-            session()->flash('error', 'Data tidak ditemukan.');
-            return;
-        }
-
-        if ($item->status !== 'draft') {
-            session()->flash('error', 'RKA ini sudah tidak berstatus Draft, tidak dapat diubah.');
-            return;
-        }
-
-        $this->resetHeaderFields();
-        $this->editId = $item->id;
-        $this->subKegiatanId = $item->sub_kegiatan_id;
-        $this->kodeAnggaranId = $item->kode_anggaran_id;
-        $this->sumberDanaId = $item->sumber_dana_id;
-        $this->paguAnggaran = $item->pagu_anggaran;
-        $this->noDokumen = $item->no_dokumen;
-        $this->isModalOpen = true;
-    }
-
-    public function store()
-    {
-        if ($this->tolakJikaTidakBoleh($this->editId ? 'boleh_ubah' : 'boleh_tambah')) {
-            $this->closeModal();
-            return;
-        }
-
-        $this->validate([
-            'subKegiatanId' => 'required|exists:sub_kegiatan_anggaran,id',
-            'kodeAnggaranId' => 'required|exists:kode_anggaran,id',
-            'sumberDanaId' => 'required|exists:sumber_dana,id',
-            'paguAnggaran' => 'required|numeric|min:0.01',
-            'noDokumen' => 'nullable|string|max:150',
-            'dokumenBukti' => 'nullable|file|mimes:pdf|max:10240',
-        ]);
-
-        $ppk = DataPengurusPekerjaan::where('opd_id', $this->opdId)
-            ->where('unit_kerja_id', $this->unitKerjaId)
-            ->where('jabatan', 'ppk')
-            ->first();
-
-        if (! $ppk) {
-            $this->addError('subKegiatanId', 'PPK belum ditetapkan untuk OPD/UPT ini. Lengkapi dulu di menu Data Pengurus Pekerjaan.');
-            return;
-        }
-
-        $data = [
-            'opd_id' => $this->opdId,
-            'unit_kerja_id' => $this->unitKerjaId,
-            'tahun_anggaran' => $this->tahunAnggaran,
-            'sub_kegiatan_id' => $this->subKegiatanId,
-            'kode_anggaran_id' => $this->kodeAnggaranId,
-            'sumber_dana_id' => $this->sumberDanaId,
-            'pagu_anggaran' => $this->paguAnggaran,
-            'pptk_id' => $ppk->pegawai_id,
-            'no_dokumen' => $this->noDokumen,
-        ];
-
-        if ($this->dokumenBukti) {
-            $path = $this->dokumenBukti->store("rka/{$this->tahunAnggaran}/{$this->opdId}", 'dokumen_internal');
-            $data['path_dokumen'] = $path;
-            // Nama file di disk SELALU hash acak (bukan nama asli) -- simpan
-            // nama asli TERPISAH biar bisa ditampilkan ke operator di baris
-            // "Dokumen saat ini:" (2026-08-10, susulan).
-            $data['nama_dokumen'] = $this->dokumenBukti->getClientOriginalName();
-            $data['hash_dokumen'] = hash_file('sha256', $this->dokumenBukti->getRealPath());
-        }
-
-        $rkaBaru = null;
-
-        try {
-            if ($this->editId) {
-                $item = RencanaAnggaran::where('opd_id', $this->opdId)->find($this->editId);
-                if (! $item) {
-                    session()->flash('error', 'Data tidak ditemukan.');
-                    $this->closeModal();
-                    return;
-                }
-                if ($item->status !== 'draft') {
-                    session()->flash('error', 'RKA ini sudah tidak berstatus Draft, tidak dapat diubah.');
-                    $this->closeModal();
-                    return;
-                }
-                if (isset($data['path_dokumen']) && $item->path_dokumen) {
-                    Storage::disk('dokumen_internal')->delete($item->path_dokumen);
-                }
-                $nilaiLama = $this->snapshotRka($item);
-                $item->update($data);
-                $item->refresh();
-                $nilaiBaru = $this->snapshotRka($item);
-                UserActivityLogger::log(
-                    'ubah', 'persediaan', 'rencana-anggaran',
-                    "Mengubah RKA {$item->no_rka} ({$nilaiBaru['Nama Kegiatan']}, Pagu Rp " . number_format($item->pagu_anggaran, 0, ',', '.') . ')',
-                    'RencanaAnggaran', $item->id, $item->no_rka,
-                    $nilaiLama, $nilaiBaru,
-                );
-                session()->flash('success', 'RKA berhasil diperbarui.');
-            } else {
-                $data['no_rka'] = $this->generateNoRka();
-                $data['total_rincian'] = 0;
-                $data['rincian_bulanan'] = array_fill(0, 12, 0);
-                $data['status'] = 'draft';
-                $data['dibuat_oleh'] = auth()->id();
-                $item = $this->simpanBaruDenganRetryNoRka($data);
-                $nilaiBaru = $this->snapshotRka($item);
-                UserActivityLogger::log(
-                    'tambah', 'persediaan', 'rencana-anggaran',
-                    "Menambah RKA {$item->no_rka} untuk {$nilaiBaru['Nama Kegiatan']}, Pagu Rp " . number_format($item->pagu_anggaran, 0, ',', '.'),
-                    'RencanaAnggaran', $item->id, $item->no_rka,
-                    null, $nilaiBaru,
-                );
-                session()->flash('success', 'RKA berhasil ditambahkan. Silakan tambahkan barang.');
-                $rkaBaru = $item;
-            }
-        } catch (QueryException $e) {
-            if ($e->getCode() === '23000') {
-                $this->addError('subKegiatanId', 'Kombinasi Sub Kegiatan + Rekening + Sumber Dana ini sudah ada RKA-nya di tahun yang sama.');
-                return;
-            }
-            throw $e;
-        }
-
-        $this->closeModal();
-
-        // RKA baru dibuat (bukan edit) -- langsung lanjut ke modal Kelola
-        // Detail Barang, biar operator gak perlu klik lagi cari barisnya
-        // sendiri di daftar (dikonfirmasi user 2026-08-09).
-        if ($rkaBaru) {
-            $this->bukaDetail($rkaBaru->id);
-        }
-    }
-
-    /**
-     * `no_rka` digenerate dari hitungan baris per OPD+tahun -- rawan race
-     * condition kalau 2 operator OPD YANG SAMA submit RKA persis bersamaan
-     * (beda OPD otomatis beda prefix kode, gak akan tabrakan). UNIQUE
-     * constraint DB tetap wasit akhir; kalau tabrakan, coba generate ULANG
-     * beberapa kali (bukan tampilkan error ke user -- ini nomor sistem yg
-     * gak pernah diketik manual, aman di-retry diam2).
-     */
-    private function simpanBaruDenganRetryNoRka(array $data, int $percobaan = 0): RencanaAnggaran
-    {
-        try {
-            return RencanaAnggaran::create($data);
-        } catch (QueryException $e) {
-            if ($e->getCode() === '23000' && str_contains($e->getMessage(), 'no_rka') && $percobaan < 5) {
-                $data['no_rka'] = $this->generateNoRka();
-                return $this->simpanBaruDenganRetryNoRka($data, $percobaan + 1);
-            }
-            throw $e;
-        }
-    }
-
-    private function generateNoRka(): string
-    {
-        $kodeOpd = Opd::find($this->opdId)?->kode ?? 'OPD';
-        $urutan = RencanaAnggaran::where('tahun_anggaran', $this->tahunAnggaran)->where('opd_id', $this->opdId)->count() + 1;
-
-        return "{$this->tahunAnggaran}.{$kodeOpd}." . str_pad((string) $urutan, 4, '0', STR_PAD_LEFT);
-    }
-
-    /**
-     * Snapshot RKA berlabel human-readable -- dipakai sbg `nilaiLama`/
-     * `nilaiBaru` di `UserActivityLogger::log()` supaya log aktivitas
-     * BENERAN informatif buat audit operator (bukan cuma "Mengubah RKA
-     * X" doang tanpa tau apa yg berubah) -- feedback user 2026-08-09.
-     */
-    private function snapshotRka(RencanaAnggaran $item): array
-    {
-        $item->loadMissing(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk']);
-
-        return [
-            'No RKA' => $item->no_rka,
-            'No Dokumen' => $item->no_dokumen ?: '-',
-            'Nama Kegiatan' => $item->subKegiatan?->nama ?? '-',
-            'Rekening' => $item->kodeAnggaran ? "{$item->kodeAnggaran->kode} - {$item->kodeAnggaran->nama}" : '-',
-            'Sumber Dana' => $item->sumberDana?->nama ?? '-',
-            'PPTK' => $item->pptk?->nama ?? '-',
-            'Pagu Anggaran' => 'Rp ' . number_format($item->pagu_anggaran, 0, ',', '.'),
-            'Total Rincian' => 'Rp ' . number_format($item->total_rincian, 0, ',', '.'),
-            'Status' => $item->status,
-        ];
-    }
-
-    public function delete($id)
-    {
-        if ($this->tolakJikaTidakBoleh('boleh_hapus')) {
-            return;
-        }
-
-        $item = RencanaAnggaran::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
-        if (! $item) {
-            session()->flash('error', 'Data tidak ditemukan.');
-            return;
-        }
-
-        if ($item->status !== 'draft') {
-            session()->flash('error', 'RKA ini sudah tidak berstatus Draft, tidak dapat dihapus.');
-            return;
-        }
-
-        if ($item->path_dokumen) {
-            Storage::disk('dokumen_internal')->delete($item->path_dokumen);
-        }
-
-        $nilaiLama = $this->snapshotRka($item);
-        $item->delete(); // detail ikut kehapus (cascadeOnDelete)
-        UserActivityLogger::log(
-            'hapus', 'persediaan', 'rencana-anggaran',
-            "Menghapus RKA {$nilaiLama['No RKA']} ({$nilaiLama['Nama Kegiatan']}, Pagu {$nilaiLama['Pagu Anggaran']}, Total Rincian {$nilaiLama['Total Rincian']}) beserta seluruh rincian barangnya",
-            'RencanaAnggaran', $id, $nilaiLama['No RKA'],
-            $nilaiLama, null,
-        );
-        session()->flash('success', 'RKA berhasil dihapus.');
-    }
-
-    public function closeModal()
-    {
-        $this->isModalOpen = false;
-        $this->resetHeaderFields();
-        $this->resetValidation();
-    }
-
-    private function resetHeaderFields()
-    {
-        $this->editId = null;
-        $this->subKegiatanId = null;
-        $this->kodeAnggaranId = null;
-        $this->sumberDanaId = null;
-        $this->paguAnggaran = null;
-        $this->noDokumen = null;
-        $this->dokumenBukti = null;
-    }
-
-    // ─── Import Excel SIPD ───────────────────────────────────────────────
-    // Modal & prosesnya ada di komponen terpisah `ImportRka` (agar upload/simulasi tidak
-    // me-render ulang halaman ini). Di sini cuma gerbang tombol + refresh setelah selesai.
-
-    /** Import massal SIPD = HANYA Super Admin (keputusan user 2026-11-12). */
-    public function bolehImport(): bool
+    /** Koreksi rincian hasil import (mis. barang tanpa harga) hanya Super Admin. */
+    public function bolehKoreksi(): bool
     {
         return (bool) auth()->user()?->isSuperAdmin();
-    }
-
-    #[On('rka-diimport')]
-    public function setelahImport(): void
-    {
-        $this->resetPage();
     }
 
     // ─── Detail (barang per RKA) ────────────────────────────────────────
@@ -577,7 +270,7 @@ class Index extends Component
             return;
         }
 
-        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+        if (! $this->bolehKoreksi()) {
             return;
         }
 
@@ -614,7 +307,7 @@ class Index extends Component
             return;
         }
 
-        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+        if (! $this->bolehKoreksi()) {
             $this->detailModalOpen = false;
             return;
         }
@@ -718,7 +411,7 @@ class Index extends Component
             return;
         }
 
-        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+        if (! $this->bolehKoreksi()) {
             return;
         }
 

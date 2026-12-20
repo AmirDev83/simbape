@@ -99,7 +99,7 @@
     </div>
 
     <div x-data="{ show: @entangle('isModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">
-            <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-lg my-auto animate-fade-in">
+            <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-lg my-auto">
                 <div class="px-6 py-4 border-b border-bg-elevated flex items-center justify-between">
                     <h3 class="text-lg font-bold text-slate-800">{{ $pengguna_id ? 'Edit Pengguna' : 'Tambah Pengguna Baru' }}</h3>
                     <button type="button" @click="show = false" class="text-slate-500 hover:text-slate-800 transition-colors">

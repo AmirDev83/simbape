@@ -210,8 +210,10 @@ class Index extends Component
             ]
         );
 
+        // Sengaja TIDAK di-reset di sini: induk baru mengganti pemilih ini di
+        // request berikutnya, jadi reset bikin form sempat berkedip kosong.
+        // Induk selalu membuang/me-mount ulang komponen ini setelah memilih.
         $this->dispatch('pegawai-dipilih', pegawaiId: $pegawai->id, nama: $pegawai->nama);
-        $this->batal();
     }
 
     public function batal(): void

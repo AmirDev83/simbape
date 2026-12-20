@@ -88,7 +88,7 @@ class ImportRka extends Component
         $this->validate(['fileImport' => 'required|file|mimes:xlsx|max:20480']);
 
         try {
-            $laporan = (new RkaImportService(auth()->user(), true))->jalankan($this->fileImport->getRealPath(), $dryRun);
+            $laporan = (new RkaImportService(auth()->user(), true))->jalankan($this->fileImport->getRealPath(), $dryRun, $this->fileImport->getClientOriginalName());
         } catch (\Throwable $e) {
             report($e);
             $this->addError('fileImport', 'File gagal diproses: ' . $e->getMessage());
