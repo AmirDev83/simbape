@@ -30,7 +30,8 @@
 --}}
 @if($istimewa)
     <div class="card-simbape mb-6">
-        <div class="grid sm:grid-cols-2 gap-4">
+        {{-- OPD selebar kartu (nama OPD panjang); pilihan UPT, bila ada, di bawahnya. --}}
+        <div class="space-y-4">
             <div>
                 <label class="form-label">OPD</label>
                 <x-searchable-select
