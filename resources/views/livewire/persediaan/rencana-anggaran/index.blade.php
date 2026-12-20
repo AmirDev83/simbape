@@ -190,7 +190,7 @@
             <div class="p-6 space-y-4">
                 @if($detailRka && $detailRka->status !== 'draft')
                     <div class="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-sm text-amber-700">RKA ini sudah tidak berstatus Draft — detail tidak dapat diubah lagi.</div>
-                @elseif(! $this->bolehKoreksi())
+                @elseif(! $detailRka || ! $this->bolehKoreksi())
                     {{-- Rincian hasil import hanya bisa dikoreksi Super Admin; lainnya read-only. --}}
                 @else
                     <div class="border border-bg-elevated rounded-lg p-3 space-y-3">

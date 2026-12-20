@@ -167,8 +167,12 @@ class Index extends Component
             ? RencanaAnggaranDetail::where('rencana_anggaran_id', $detailRka->id)->with('barang')->orderBy('id')->get()
             : collect();
 
-        $barangList = Barang::where('status_aktif', true)->orderBy('nama')->get()
-            ->map(fn ($b) => tap($b, fn ($b) => $b->nama = "{$b->kode} - {$b->nama}"));
+        // Ribuan barang: dimuat hanya saat form koreksi benar-benar tampil, supaya
+        // halaman daftar tidak ikut membawa semuanya.
+        $barangList = $detailRka && $this->bolehKoreksi()
+            ? Barang::where('status_aktif', true)->orderBy('nama')->get()
+                ->map(fn ($b) => tap($b, fn ($b) => $b->nama = "{$b->kode} - {$b->nama}"))
+            : collect();
 
         return view('livewire.persediaan.rencana-anggaran.index', [
             'istimewa' => $istimewa,
