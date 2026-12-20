@@ -3,6 +3,7 @@
 namespace App\Livewire\Persediaan\PenerimaanHibah;
 
 use App\Livewire\Concerns\ChecksMenuAction;
+use App\Livewire\Concerns\TambahRekananCepat;
 use App\Models\Barang;
 use App\Models\DataPengurusPekerjaan;
 use App\Models\ItemPenerimaanBarang;
@@ -40,7 +41,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use ChecksMenuAction, WithFileUploads, WithPagination;
+    use ChecksMenuAction, TambahRekananCepat, WithFileUploads, WithPagination;
 
     #[Url]
     public $opdId = null;

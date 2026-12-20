@@ -159,13 +159,20 @@
                     {{-- Kolom kiri: Data Penerimaan --}}
                     <div class="space-y-3">
                         <div>
-                            <label class="form-label">Pemberi Hibah (Rekanan) *</label>
-                            <x-searchable-select
-                                wire-model="rekananId"
-                                :options="$rekananList"
-                                placeholder="Pilih Rekanan/Pemberi"
-                                :selected-label="$rekananList->firstWhere('id', $rekananId)?->nama"
-                                empty-text="Belum ada data Rekanan aktif." />
+                            <div class="flex items-center justify-between gap-2">
+                                <label class="form-label">Pemberi Hibah (Rekanan) *</label>
+                                @if($this->izinkanRute('persediaan.rekanan.index', 'boleh_tambah'))
+                                    <button type="button" wire:click="bukaRekanan" class="mb-1.5 text-xs font-semibold text-primary hover:underline">+ Tambah rekanan</button>
+                                @endif
+                            </div>
+                            <div wire:key="hibah-rekanan-{{ $rekananList->count() }}-{{ $rekananId }}">
+                                <x-searchable-select
+                                    wire-model="rekananId"
+                                    :options="$rekananList"
+                                    placeholder="Pilih Rekanan/Pemberi"
+                                    :selected-label="$rekananList->firstWhere('id', $rekananId)?->nama"
+                                    empty-text="Belum ada data Rekanan aktif." />
+                            </div>
                             @error('rekananId') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                         </div>
 
@@ -333,4 +340,6 @@
             </form>
         </div>
     </div>
+
+    @include('livewire.persediaan.partials.rekanan-cepat')
 </div>
