@@ -185,6 +185,15 @@ class Index extends Component
                         return;
                     }
 
+                    // 1 pegawai = 1 akun.
+                    $akunLain = DB::table('pengguna')->where('pegawai_id', $value)
+                        ->when($this->pengguna_id, fn ($q) => $q->where('id', '!=', $this->pengguna_id))
+                        ->value('username');
+                    if ($akunLain) {
+                        $fail("Pegawai ini sudah punya akun (username: {$akunLain}).");
+                        return;
+                    }
+
                     $pegawai = DB::table('pegawai')->where('id', $value)->first();
 
                     if ($unitKerjaScope && $pegawai?->unit_kerja_id != $unitKerjaScope) {
