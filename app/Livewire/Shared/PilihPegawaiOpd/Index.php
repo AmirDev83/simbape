@@ -46,9 +46,17 @@ class Index extends Component
 
     public bool $terkunci = false;
 
-    public function mount(): void
+    /** $awalOpdId/$awalUnitKerjaId: induk boleh mengisi OPD/UPT yang sedang dibuka; $kunci: tidak bisa diganti. */
+    public function mount($awalOpdId = null, $awalUnitKerjaId = null, bool $kunci = false): void
     {
         $user = auth()->user();
+
+        if ($awalOpdId) {
+            $this->opdId = $awalOpdId;
+            $this->pakaiUpt = (bool) $awalUnitKerjaId;
+            $this->unitKerjaId = $awalUnitKerjaId ?: '';
+            $this->terkunci = $kunci;
+        }
 
         if ($user && ! $user->isSuperAdmin() && ! $user->isAdmin()) {
             $this->terkunci = true;
@@ -193,9 +201,9 @@ class Index extends Component
         $opdId = (int) $this->opdId;
         $unitKerjaId = ($this->pakaiUpt && $this->unitKerjaId) ? (int) $this->unitKerjaId : null;
 
-        $pegawai = Pegawai::updateOrCreate(
-            ['nip' => $row['nip']],
-            [
+        $pegawai = Pegawai::withTrashed()->firstOrNew(['nip' => $row['nip']]);
+        $pegawai->deleted_at = null;
+        $pegawai->fill([
                 'nama' => $row['nama_lengkap'] ?? $row['nama'] ?? '-',
                 'jenis_kelamin' => $row['jenis_kelamin'] ?? null,
                 'jabatan' => $row['jabatan'] ?? null,
@@ -207,8 +215,7 @@ class Index extends Component
                 'simpeg_id' => $row['simpeg_id'] ?? null,
                 'sumber_data' => 'simpeg',
                 'synced_at' => now(),
-            ]
-        );
+        ])->save();
 
         // Sengaja TIDAK di-reset di sini: induk baru mengganti pemilih ini di
         // request berikutnya, jadi reset bikin form sempat berkedip kosong.

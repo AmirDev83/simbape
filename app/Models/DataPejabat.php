@@ -10,7 +10,7 @@ class DataPejabat extends Model
     protected $table = 'data_pejabat';
 
     protected $fillable = [
-        'opd_id', 'unit_kerja_id', 'pimpinan_pegawai_id', 'bendahara_pegawai_id', 'dibuat_oleh',
+        'opd_id', 'unit_kerja_id', 'pimpinan_pegawai_id', 'bendahara_pegawai_id', 'pimpinan_jabatan', 'bendahara_jabatan', 'dibuat_oleh',
     ];
 
     public function opd(): BelongsTo
@@ -25,11 +25,11 @@ class DataPejabat extends Model
 
     public function pimpinan(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pimpinan_pegawai_id');
+        return $this->belongsTo(Pegawai::class, 'pimpinan_pegawai_id')->withTrashed();
     }
 
     public function bendahara(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'bendahara_pegawai_id');
+        return $this->belongsTo(Pegawai::class, 'bendahara_pegawai_id')->withTrashed();
     }
 }

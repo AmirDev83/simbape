@@ -26,7 +26,7 @@ class Index extends Component
 {
     use WithPagination, ChecksMenuAction;
 
-    const LEVEL_INTI = ['Super Admin', 'Admin', 'Operator'];
+    const LEVEL_INTI = ['Super Admin', 'Admin', 'Operator', 'PPTK'];
 
     const AKSI_LIST = ['boleh_lihat', 'boleh_tambah', 'boleh_ubah', 'boleh_hapus', 'boleh_ekspor', 'boleh_verifikasi'];
 

@@ -205,14 +205,17 @@ class ApisimakSyncService
     {
         $isNew = ! Opd::where('apisimak_id', $row['apisimak_id'])->exists();
 
+        // Sinkron boleh menonaktifkan, tapi tidak mengaktifkan kembali OPD yang
+        // sudah dinonaktifkan di SIMBAPE.
+        $aktif = (bool) ($row['is_active'] ?? true);
+
         Opd::updateOrCreate(
             ['apisimak_id' => $row['apisimak_id']],
-            [
+            ($isNew || ! $aktif ? ['status_aktif' => $aktif] : []) + [
                 'kode' => $row['kode'],
                 'nama' => $row['nama'],
                 'alamat' => $row['alamat'] ?? null,
                 'telepon' => $row['no_telp'] ?? $row['telepon'] ?? null,
-                'status_aktif' => (bool) ($row['is_active'] ?? true),
                 'sumber_data' => 'apisimak',
                 'synced_at' => now(),
             ]

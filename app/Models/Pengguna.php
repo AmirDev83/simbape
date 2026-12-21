@@ -50,7 +50,7 @@ class Pengguna extends Authenticatable
 
     public function pegawai(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pegawai_id');
+        return $this->belongsTo(Pegawai::class, 'pegawai_id')->withTrashed();
     }
 
     public function level(): BelongsTo
@@ -59,6 +59,12 @@ class Pengguna extends Authenticatable
     }
 
     // ─── Helper level/scope ─────────────────────────────────────────────
+
+    /** Level PPTK: hanya melihat Data RKA yang ditugaskan kepadanya. */
+    public function isPptk(): bool
+    {
+        return $this->level?->nama === 'PPTK';
+    }
 
     public function isSuperAdmin(): bool
     {

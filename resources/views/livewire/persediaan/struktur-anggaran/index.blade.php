@@ -13,12 +13,7 @@
         @elseif(! $istimewa)
             <div class="p-3 rounded-lg bg-slate-50 border border-bg-elevated text-sm text-slate-700">{{ $opdTerpilih->nama ?? '-' }}</div>
         @else
-            <x-searchable-select
-                wire-model="opdId"
-                :options="$opds"
-                placeholder="Pilih OPD"
-                :selected-label="$opdTerpilih?->nama"
-                empty-text="Belum ada data OPD." />
+            <div class="p-3 rounded-lg bg-slate-50 border border-bg-elevated text-sm text-slate-700">{{ $opdTerpilih?->nama ?? 'Pilih OPD di bar atas, di samping tombol Ganti Modul.' }}</div>
         @endif
     </div>
 

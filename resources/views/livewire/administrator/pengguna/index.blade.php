@@ -43,7 +43,7 @@
                             <td>
                                 <div class="flex items-center gap-3">
                                     <div class="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
-                                        {{ strtoupper(substr($pengguna->username, 0, 1)) }}
+                                        {{ strtoupper(substr($pengguna->nama_pegawai ?? $pengguna->username, 0, 1)) }}
                                     </div>
                                     <div>
                                         <div class="text-slate-800 font-medium">{{ $pengguna->nama_pegawai ?? $pengguna->username }}</div>
@@ -75,7 +75,7 @@
                                         <button wire:click="edit({{ $pengguna->id }})" class="p-1.5 rounded bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-colors" title="Edit">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
                                         </button>
-                                        <button wire:click="confirmReset({{ $pengguna->id }}, '{{ $pengguna->username }}')" class="p-1.5 rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors" title="Reset Password">
+                                        <button type="button" @click="konfirmasi('Reset password ' + @js($pengguna->nama_pegawai ?? $pengguna->username) + ' ke ' + @js($pengguna->nip_pegawai ? 'NIP' : 'username') + '?', 'Ya, Reset', 'Batal').then(ok => ok && $wire.call('resetPassword', {{ $pengguna->id }}))" class="p-1.5 rounded bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-colors" title="Reset Password">
                                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"></path></svg>
                                         </button>
                                     @endif
@@ -174,41 +174,6 @@
                             <x-spinner target="store" />
                             <span wire:loading.remove wire:target="store">Simpan</span>
                             <span wire:loading wire:target="store">Menyimpan...</span>
-                        </button>
-                    </div>
-                </form>
-            </div>
-    </div>
-
-    <div x-data="{ show: @entangle('isResetModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
-            <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-md animate-fade-in">
-                <div class="px-6 py-4 border-b border-bg-elevated flex items-center justify-between">
-                    <div>
-                        <h3 class="text-lg font-bold text-slate-800">Reset Password</h3>
-                        <p class="text-sm text-slate-500">Pengguna: <span class="font-mono text-slate-800">{{ $resetPenggunaName }}</span></p>
-                    </div>
-                    <button type="button" @click="show = false" class="text-slate-500 hover:text-slate-800 transition-colors">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                    </button>
-                </div>
-                <form wire:submit="resetPassword">
-                    <div class="p-6 space-y-4">
-                        <div>
-                            <label class="form-label">Password Baru *</label>
-                            <x-password-input wire-model="newPassword" placeholder="Min. 8 karakter" />
-                            @error('newPassword') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="form-label">Konfirmasi Password Baru *</label>
-                            <x-password-input wire-model="newPasswordConfirmation" placeholder="Ulangi password baru" />
-                        </div>
-                    </div>
-                    <div class="px-6 py-4 border-t border-bg-elevated flex items-center justify-end gap-3 bg-slate-50 rounded-b-xl">
-                        <button type="button" @click="show = false" class="btn-ghost">Batal</button>
-                        <button type="submit" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="resetPassword">
-                            <x-spinner target="resetPassword" />
-                            <span wire:loading.remove wire:target="resetPassword">Reset Password</span>
-                            <span wire:loading wire:target="resetPassword">Mereset...</span>
                         </button>
                     </div>
                 </form>

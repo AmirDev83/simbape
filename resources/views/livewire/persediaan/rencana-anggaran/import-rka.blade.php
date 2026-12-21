@@ -110,7 +110,7 @@
 
                 @if($lp['rka_tanpa_ppk'] > 0)
                     <div class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
-                        {{ number_format($lp['rka_tanpa_ppk'], 0, ',', '.') }} RKA belum punya PPTK karena PPK OPD/UPT-nya belum ditetapkan di Data Pengurus Pekerjaan. Lengkapi sebelum dipakai di Pengadaan.
+                        {{ number_format($lp['rka_tanpa_ppk'], 0, ',', '.') }} RKA belum punya PPTK. Tetapkan lewat tombol "Tetapkan PPTK" di menu Data RKA sebelum diorder.
                     </div>
                 @endif
 

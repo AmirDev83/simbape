@@ -44,10 +44,8 @@ class Index extends Component
 {
     use ChecksMenuAction, WithPagination;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -71,6 +69,7 @@ class Index extends Component
     public function mount()
     {
         $this->tahun = $this->tahun ?: date('Y');
+        $this->filterOpdId = $this->filterOpdId ?: \App\Support\OpdAktif::ambil()[0];
     }
 
     public function updatedOpdId(): void

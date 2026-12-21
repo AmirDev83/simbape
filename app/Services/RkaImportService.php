@@ -50,7 +50,6 @@ class RkaImportService
 
     private array $cacheMaster = [];
     private array $laporan = [];
-    private array $noRkaCounter = [];
 
     private array $opdSemua = [];
     private array $ukSemua = [];
@@ -468,13 +467,16 @@ class RkaImportService
 
         $totalPagu = array_sum(array_column($detail, 'pagu'));
 
-        $ppk = DB::table('data_pengurus_pekerjaan')->where('opd_id', $opdId)->where('unit_kerja_id', $ukId)->where('jabatan', 'ppk')->value('pegawai_id');
+        $ppk = DB::table('rencana_anggaran')->where('opd_id', $opdId)->where('unit_kerja_id', $ukId)
+            ->where('sub_kegiatan_id', $subKegiatanId)->where('tahun_anggaran', $tahun)->whereNotNull('pptk_id')->value('pptk_id');
         if (! $ppk) {
             $this->laporan['rka_tanpa_ppk']++;
         }
 
         $rkaId = DB::table('rencana_anggaran')->insertGetId([
-            'no_rka' => $this->noRkaBaru($opdId, $tahun),
+            // No RKA = kode SKPD/kode sub kegiatan. Baris rekening & sumber dana
+            // dalam 1 sub kegiatan sengaja berbagi nomor yang sama.
+            'no_rka' => trim((string) $h['KODE SKPD']) . '/' . trim((string) $h['KODE SUB KEGIATAN']),
             'tahun_anggaran' => $tahun,
             'opd_id' => $opdId,
             'unit_kerja_id' => $ukId,
@@ -515,20 +517,6 @@ class RkaImportService
         $this->laporan['rka_dibuat']++;
         $this->laporan['detail_dibuat'] += count($rows);
         $this->laporan['total_pagu_dibuat'] += $totalPagu;
-    }
-
-    private function noRkaBaru(int $opdId, string $tahun): string
-    {
-        $kodeOpd = $this->opdSemua[$opdId]->kode ?? 'OPD';
-        $kunci = "{$opdId}|{$tahun}";
-        $this->noRkaCounter[$kunci] ??= DB::table('rencana_anggaran')->where('tahun_anggaran', $tahun)->where('opd_id', $opdId)->count();
-
-        do {
-            $this->noRkaCounter[$kunci]++;
-            $no = "{$tahun}.{$kodeOpd}." . str_pad((string) $this->noRkaCounter[$kunci], 4, '0', STR_PAD_LEFT);
-        } while (DB::table('rencana_anggaran')->where('no_rka', $no)->exists());
-
-        return $no;
     }
 
     // ─── Master upsert (cache) ──────────────────────────────────────────

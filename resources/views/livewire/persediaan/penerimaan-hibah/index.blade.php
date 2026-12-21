@@ -35,7 +35,6 @@
         :unit-kerja-terpilih="$unitKerjaTerpilih" />
 
     @if(! $opd)
-        <div class="card-simbape p-8 text-center text-slate-500 text-sm mt-4">Pilih OPD dulu di atas.</div>
     @else
         <div class="grid sm:grid-cols-3 gap-3 mb-4 mt-4">
             <x-stat-card color="info" :label="'Total Penerimaan ' . $tahunAnggaran" :value="(string) $jumlahTotal" caption="Seluruh transaksi tahun ini">
@@ -56,8 +55,8 @@
         </div>
 
         <div class="bg-gradient-to-br from-white/90 to-white/40 backdrop-blur-2xl border border-white/60 rounded-2xl p-3 shadow-[0_12px_40px_rgb(0,0,0,0.06)] relative overflow-hidden">
-            <div class="px-2 pt-1 pb-3 flex flex-wrap items-center gap-3">
-                <div class="relative w-full max-w-sm">
+            <div class="px-2 pt-1 pb-3 flex flex-wrap items-stretch gap-3">
+                <div class="relative flex-1 min-w-[16rem]">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
@@ -68,6 +67,13 @@
                     <option value="draft">Draft</option>
                     <option value="terverifikasi">Terverifikasi</option>
                 </select>
+                @if($opd && $this->izinkan('boleh_ekspor'))
+                    <button type="button" wire:click="exportExcel" class="inline-flex items-center justify-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-100" wire:loading.attr="disabled" wire:target="exportExcel">
+                        <x-spinner target="exportExcel" class="w-4 h-4" />
+                        <svg wire:loading.remove wire:target="exportExcel" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3M5 19h14"></path></svg>
+                        Export Excel
+                    </button>
+                @endif
             </div>
             <div class="overflow-x-auto rounded-lg border border-bg-elevated">
                 <table class="table-simbape w-full">
@@ -216,10 +222,34 @@
                                 @if($pengurusBarangAktif)
                                     <p class="text-sm font-medium text-slate-800 truncate">{{ $pengurusBarangAktif->pegawai?->nama }}</p>
                                 @else
-                                    <p class="text-sm font-medium text-amber-700">⚠ Belum ditetapkan -- lengkapi dulu di menu Data Pengurus Pekerjaan.</p>
+                                    <p class="text-sm font-medium text-amber-700">⚠ Belum ditetapkan</p>
                                 @endif
                             </div>
                         </div>
+
+                        @if($bolehTetapkanPengurus && ! $terkunci)
+                            @if(! $isiPengurus)
+                                <button type="button" wire:click="$set('isiPengurus', true)" class="text-xs font-semibold text-primary hover:underline">{{ $pengurusBarangAktif ? 'Ganti Pengurus Barang' : '+ Tetapkan Pengurus Barang' }}</button>
+                            @else
+                                <div class="p-3 rounded-lg border border-bg-elevated bg-slate-50 space-y-2">
+                                    <div wire:key="hibah-pengurus-{{ $pegawaiPengurusList->count() }}-{{ $pengurusPegawaiId }}">
+                                        <x-searchable-select wire-model="pengurusPegawaiId" :options="$pegawaiPengurusList" placeholder="Pilih pegawai"
+                                            :selected-label="optional($pegawaiPengurusList->firstWhere('id', (int) $pengurusPegawaiId))->nama"
+                                            empty-text="Belum ada pegawai di OPD/UPT ini." />
+                                    </div>
+                                    @error('pengurusPegawaiId') <span class="text-xs text-red-400 block">{{ $message }}</span> @enderror
+                                    @if($pegawaiKeySeq)
+                                        <livewire:shared.pilih-pegawai-opd.index :awal-opd-id="$opdId" :awal-unit-kerja-id="$unitKerjaId" wire:key="hibah-pegawai-baru-{{ $pegawaiKeySeq }}" />
+                                    @elseif($bolehTambahPegawai)
+                                        <button type="button" wire:click="bukaPegawaiBaru" class="text-xs text-primary hover:underline">Belum ada di daftar? Tambah pegawai</button>
+                                    @endif
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" wire:click="$set('isiPengurus', false)" class="btn-ghost !py-1.5 text-xs">Batal</button>
+                                        <button type="button" wire:click="tetapkanPengurus" class="btn-primary !py-1.5 !px-3 text-xs" wire:loading.attr="disabled" wire:target="tetapkanPengurus">Tetapkan</button>
+                                    </div>
+                                </div>
+                            @endif
+                        @endif
 
                         {{-- Dokumen (wajib) diprioritaskan sebelum Keterangan
                              (opsional) -- dikoreksi user 2026-08-15. --}}
@@ -231,27 +261,11 @@
                              krn belum tersimpan), operator ngira upload gagal
                              padahal cuma gak ada feedback visual. Bug nyata
                              ditemukan user 2026-08-15. --}}
-                        <div x-data="{ namaFileBaru: null }">
+                        <div>
                             <label class="form-label">Dokumen Bukti (PDF) {{ $editId ? '' : '*' }}</label>
-                            <div class="flex items-center gap-2 p-2.5 rounded-lg border border-bg-elevated bg-slate-50">
-                                <svg class="w-4 h-4 text-slate-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
-                                <span class="text-sm text-slate-700 truncate flex-1 min-w-0" x-show="namaFileBaru" x-text="namaFileBaru" x-cloak></span>
-                                @if($itemEdit?->path_dokumen)
-                                    <a href="{{ route('penerimaan-hibah.preview', $itemEdit->id) }}" target="_blank" class="text-sm text-primary hover:underline truncate flex-1 min-w-0" x-show="!namaFileBaru" x-cloak>{{ basename($itemEdit->path_dokumen) }}</a>
-                                @else
-                                    <span class="text-sm text-slate-500 italic flex-1 min-w-0" x-show="!namaFileBaru" x-cloak>Belum ada dokumen</span>
-                                @endif
-                                @unless($terkunci)
-                                    {{-- Pola x-ref+@click (BUKAN input disarangkan di dalam
-                                         label) -- sama persis pola RKA yang sudah terbukti
-                                         jalan, hindari asumsi behavior native label. --}}
-                                    <label class="btn-ghost text-xs shrink-0 cursor-pointer !py-1.5 !px-3" @click="$refs.dokumenHibahInput.click()">Pilih File</label>
-                                    <input type="file" x-ref="dokumenHibahInput" wire:model="dokumenBukti" accept="application/pdf" class="hidden"
-                                           @change="if ($event.target.files[0]) { namaFileBaru = $event.target.files[0].name }">
-                                @endunless
-                            </div>
-                            @error('dokumenBukti') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
-                            <div wire:loading wire:target="dokumenBukti" class="text-xs text-slate-500 mt-1">Mengunggah...</div>
+                            <x-unggah-pdf model="dokumenBukti" :terkunci="$terkunci"
+                                :tersimpan-url="$itemEdit?->path_dokumen ? route('penerimaan-hibah.preview', $itemEdit->id) : null"
+                                :tersimpan-nama="$itemEdit?->path_dokumen ? basename($itemEdit->path_dokumen) : null" />
                         </div>
 
                         <div>
@@ -287,13 +301,17 @@
                                     </div>
                                     <div class="flex-1 min-w-[10rem]">
                                         <label class="text-[11px] text-slate-500">Harga Taksir</label>
-                                        <input type="number" step="0.01" wire:model="hargaBaru" class="form-input">
+                                        <x-input-rupiah model="hargaBaru" />
                                         @error('hargaBaru') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                                     </div>
                                     <button type="button" wire:click="tambahItemKeStaging" class="btn-primary shrink-0" wire:loading.attr="disabled" wire:target="tambahItemKeStaging">
                                         <x-spinner target="tambahItemKeStaging" class="w-4 h-4" />
                                         <span wire:loading.remove wire:target="tambahItemKeStaging">Tambah</span>
                                     </button>
+                                </div>
+                                <div x-data x-show="Number($wire.kuantitasBaru) > 0 && Number($wire.hargaBaru) > 0" x-cloak class="flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2">
+                                    <span class="text-xs font-semibold text-blue-700">Subtotal</span>
+                                    <span class="font-mono text-base font-bold text-blue-700" x-text="'Rp ' + Math.round(Number($wire.kuantitasBaru || 0) * Number($wire.hargaBaru || 0)).toLocaleString('id-ID')"></span>
                                 </div>
                             </div>
                         @endunless
@@ -306,7 +324,7 @@
                                         <p class="text-xs text-slate-500">
                                             {{ $it['satuan'] }} ·
                                             {{ rtrim(rtrim(number_format($it['kuantitas'], 2, ',', '.'), '0'), ',') }} × Rp {{ number_format($it['harga'], 0, ',', '.') }}
-                                            = <span class="font-mono font-medium text-slate-700">Rp {{ number_format($it['subtotal'], 0, ',', '.') }}</span>
+                                            = <span class="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-semibold text-blue-700 whitespace-nowrap">Rp {{ number_format($it['subtotal'], 0, ',', '.') }}</span>
                                         </p>
                                         @unless($terkunci)
                                             <button type="button" wire:click="hapusItemDariStaging({{ $i }})" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors shrink-0" title="Hapus">
@@ -320,9 +338,9 @@
                             @endforelse
                         </div>
                         @if(! empty($itemDipilih))
-                            <div class="p-3 flex justify-between items-center bg-slate-50 rounded-b-lg border border-t-0 border-bg-elevated -mt-3">
+                            <div class="p-3 flex justify-between items-center bg-blue-50 rounded-b-lg border border-t-0 border-blue-200 -mt-3">
                                 <span class="text-sm font-semibold text-slate-700">Total Nilai</span>
-                                <span class="text-sm font-mono font-semibold text-slate-800">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span>
+                                <span class="text-base font-mono font-bold text-blue-700">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span>
                             </div>
                         @endif
                     </div>
@@ -330,7 +348,7 @@
                 <div class="px-6 py-4 border-t border-bg-elevated flex justify-end gap-3 bg-slate-50 rounded-b-xl">
                     <button type="button" @click="show = false" class="btn-ghost">{{ $terkunci ? 'Tutup' : 'Batal' }}</button>
                     @unless($terkunci)
-                        <button type="submit" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="store">
+                        <button type="submit" class="btn-primary flex items-center gap-2 disabled:opacity-50" wire:loading.attr="disabled" wire:target="store, dokumenBukti">
                             <x-spinner target="store" />
                             <span wire:loading.remove wire:target="store">Simpan</span>
                             <span wire:loading wire:target="store">Menyimpan...</span>

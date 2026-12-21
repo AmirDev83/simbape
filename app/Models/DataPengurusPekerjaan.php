@@ -14,25 +14,52 @@ class DataPengurusPekerjaan extends Model
         'kuasa_pengguna_anggaran' => 'Kuasa Pengguna Anggaran',
         'pejabat_penatausahaan_barang' => 'Pejabat Penatausahaan Barang',
         'pengurus_barang' => 'Pengurus Barang',
-        'ppk' => 'Pejabat Pembuat Komitmen (PPK)',
+        'ppk' => 'Pejabat Pelaksana Teknis Kegiatan (PPTK)', // kunci DB tetap 'ppk'
     ];
 
-    /**
-     * Jabatan yg picker pegawainya dicari LINTAS OPD (bukan cuma OPD yg
-     * sedang dibuka) -- dikonfirmasi user 2026-08-08: 1 orang PPK bisa
-     * menjabat di banyak OPD sekaligus (mis. 1 PPK menangani 5 OPD). 4
-     * jabatan lain TETAP terbatas ke pegawai OPD/UPT sendiri.
-     */
-    const JABATAN_LINTAS_OPD = ['ppk'];
-
-    /** PPK yg berlaku utk OPD (unitKerjaId null) atau UPT tertentu -- syarat membuat Order Barang. */
-    public static function ppk($opdId, $unitKerjaId): ?self
+    /** Semua PPTK OPD (unitKerjaId null) atau UPT tertentu. Kunci jabatan di DB tetap 'ppk'. */
+    /** Tahun anggaran yang dipilih saat login. */
+    public static function tahunAktif(): string
     {
-        return static::with('pegawai')->where('opd_id', $opdId)->where('unit_kerja_id', $unitKerjaId)->where('jabatan', 'ppk')->first();
+        return (string) session('active_year', date('Y'));
+    }
+
+    /**
+     * Isian awal "nama jabatan di surat"; user boleh mengubahnya (mis. tambah "Plt.").
+     * $jabatan: kunci JABATAN, atau 'pimpinan' / 'bendahara' (Data Pejabat).
+     */
+    public static function jabatanBawaan(string $jabatan, string $namaUnit, bool $upt = false): string
+    {
+        $nama = trim($namaUnit);
+
+        return match ($jabatan) {
+            'ppk' => 'PPTK',
+            'pejabat_penatausahaan_barang' => "Pejabat Penatausahaan Barang {$nama}",
+            'pengurus_barang' => ($upt ? 'Pengurus Barang Pembantu ' : 'Pengurus Barang Pengguna ') . $nama,
+            'bendahara' => ($upt ? 'Bendahara Pengeluaran Pembantu ' : 'Bendahara Pengeluaran ') . $nama,
+            default => match (true) { // PA, KPA, pimpinan
+                (bool) preg_match('/^(badan|dinas|upt|puskesmas)\b/i', $nama) => "Kepala {$nama}",
+                (bool) preg_match('/^kecamatan\s+/i', $nama) => preg_replace('/^kecamatan\s+/i', 'Camat ', $nama),
+                default => $nama,
+            },
+        };
+    }
+
+    public static function daftarPptk($opdId, $unitKerjaId): \Illuminate\Support\Collection
+    {
+        return static::with('pegawai')->where('opd_id', $opdId)->where('unit_kerja_id', $unitKerjaId)->where('jabatan', 'ppk')->get();
+    }
+
+    /** pegawai_id PPTK kalau OPD/UPT itu hanya punya SATU; selain itu null (harus dipilih). */
+    public static function pptkTunggal($opdId, $unitKerjaId): ?int
+    {
+        $daftar = static::daftarPptk($opdId, $unitKerjaId);
+
+        return $daftar->count() === 1 ? (int) $daftar->first()->pegawai_id : null;
     }
 
     protected $fillable = [
-        'opd_id', 'unit_kerja_id', 'jabatan', 'pegawai_id', 'dibuat_oleh',
+        'opd_id', 'unit_kerja_id', 'jabatan', 'pegawai_id', 'nama_jabatan', 'no_sk', 'tgl_sk', 'dibuat_oleh',
     ];
 
     public function opd(): BelongsTo
@@ -47,6 +74,6 @@ class DataPengurusPekerjaan extends Model
 
     public function pegawai(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pegawai_id');
+        return $this->belongsTo(Pegawai::class, 'pegawai_id')->withTrashed();
     }
 }

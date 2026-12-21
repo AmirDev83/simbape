@@ -2,7 +2,7 @@
     <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h2 class="page-title">Data Pegawai</h2>
-            <p class="page-subtitle">Kelola master data pegawai (sinkron dari apisimak atau manual).</p>
+            <p class="page-subtitle">Pegawai yang terlibat dalam pengelolaan barang persediaan.</p>
         </div>
         @if($this->izinkan('boleh_tambah'))
             <button wire:click="bukaTambah" class="btn-primary flex items-center gap-2">
@@ -12,6 +12,15 @@
         @endif
     </div>
 
+    <div class="mb-4 flex gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+        <svg class="w-5 h-5 shrink-0 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+        <div>
+            <p class="font-semibold">Tidak perlu memasukkan semua pegawai.</p>
+            <p>Tambahkan hanya yang diperlukan SIMBAPE: pimpinan dan bendahara, PPTK, pejabat penatausahaan dan pengurus barang, panitia penerima barang, penerima (PIC) barang di ruangan, serta pengguna aplikasi.</p>
+        </div>
+    </div>
+
+    <x-opd-unit-kerja-picker :istimewa="$istimewa" :opd="$opd" />
 
     <div class="card-simbape">
         <div class="mb-5">
@@ -59,10 +68,10 @@
                                 @endif
                             </td>
                             <td class="text-center">
-                                @if($pegawai->status_aktif)
-                                    <span class="badge-success">Aktif</span>
+                                @if($this->izinkan('boleh_ubah'))
+                                    <button type="button" @click="konfirmasi(@js(($pegawai->status_aktif ? 'Nonaktifkan ' : 'Aktifkan kembali ') . $pegawai->nama . '?'), @js($pegawai->status_aktif ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan'), 'Batal').then(ok => ok && $wire.call('ubahStatus', {{ $pegawai->id }}))" class="{{ $pegawai->status_aktif ? 'badge-success' : 'badge-danger' }} cursor-pointer hover:opacity-75" title="Klik untuk {{ $pegawai->status_aktif ? 'menonaktifkan' : 'mengaktifkan' }}">{{ $pegawai->status_aktif ? 'Aktif' : 'Nonaktif' }}</button>
                                 @else
-                                    <span class="badge-danger">Nonaktif</span>
+                                    <span class="{{ $pegawai->status_aktif ? 'badge-success' : 'badge-danger' }}">{{ $pegawai->status_aktif ? 'Aktif' : 'Nonaktif' }}</span>
                                 @endif
                             </td>
                             <td>
@@ -73,7 +82,7 @@
                                         </button>
                                     @endif
                                     @if($this->izinkan('boleh_hapus'))
-                                    <button @click="confirmHapus('Hapus data pegawai ' + @js($pegawai->nama) + '?').then(ok => ok && $wire.call('delete', {{ $pegawai->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
+                                    <button @click="confirmHapus('Hapus pegawai ' + @js($pegawai->nama) + '? Namanya tetap tercatat di dokumen dan riwayat lama.').then(ok => ok && $wire.call('delete', {{ $pegawai->id }}))" class="p-1.5 rounded bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors" title="Hapus">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                                     </button>
                                     @endif
@@ -124,16 +133,6 @@
                             </div>
                         </div>
                         <p class="text-xs text-slate-500">NIP, OPD, dan Unit Kerja tidak bisa diubah dari sini — hapus lalu tambah ulang lewat NIP kalau perlu pindah unit.</p>
-                        <div>
-                            <label class="flex items-center gap-3 cursor-pointer p-3 rounded-lg border border-bg-elevated hover:bg-black/5 transition-colors">
-                                <div class="relative flex items-center">
-                                    <input type="checkbox" wire:model="status_aktif" class="sr-only peer">
-                                    <div class="w-11 h-6 bg-slate-300 rounded-full peer peer-checked:bg-primary transition-colors"></div>
-                                    <div class="absolute left-1 top-1 w-4 h-4 bg-white rounded-full transition-transform peer-checked:translate-x-5"></div>
-                                </div>
-                                <div class="text-sm font-medium text-slate-800">Status Aktif</div>
-                            </label>
-                        </div>
                     </div>
                     <div class="px-6 py-4 border-t border-bg-elevated flex justify-end gap-3 bg-slate-50 rounded-b-xl">
                         <button type="button" @click="show = false" class="btn-ghost">Batal</button>
@@ -159,7 +158,8 @@
                     </button>
                 </div>
                 <div class="p-6">
-                    <livewire:shared.pilih-pegawai-opd.index wire:key="pilih-pegawai-opd-persediaan-{{ $tambahKeySeq }}" />
+                    <p class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">Pilih hanya pegawai yang terkait pengelolaan barang di SIMBAPE, bukan seluruh pegawai OPD.</p>
+                    <livewire:shared.pilih-pegawai-opd.index :awal-opd-id="$opdId" :awal-unit-kerja-id="$unitKerjaId" wire:key="pilih-pegawai-opd-persediaan-{{ $tambahKeySeq }}" />
                 </div>
             </div>
     </div>

@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    // LibreOffice: memproses kop surat Word (App\Services\KopSuratService).
+    'soffice' => [
+        'path' => env('SOFFICE_PATH', PHP_OS_FAMILY === 'Windows' ? 'C:\\Program Files\\LibreOffice\\program\\soffice.exe' : 'soffice'),
+    ],
+
 ];

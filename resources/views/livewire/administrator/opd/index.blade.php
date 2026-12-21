@@ -2,7 +2,7 @@
     <div class="mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
             <h2 class="page-title">Organisasi Perangkat Daerah (OPD)</h2>
-            <p class="page-subtitle">Data master OPD -- sumber dari sinkronisasi apisimak (menu Integrasi apisimak), read-only. Koreksi No. Telepon/Alamat lewat Persediaan &raquo; Pengaturan Aplikasi.</p>
+            <p class="page-subtitle">Data master OPD -- sumber dari sinkronisasi apisimak (menu Integrasi apisimak); hanya status yang bisa diubah di sini. Koreksi No. Telepon/Alamat lewat Persediaan &raquo; Kop Surat Instansi.</p>
         </div>
     </div>
 
@@ -43,10 +43,10 @@
                                 </div>
                             </td>
                             <td class="text-center">
-                                @if($opd->status_aktif)
-                                    <span class="badge-success">Aktif</span>
+                                @if($this->bolehUbahStatus())
+                                    <button type="button" @click="konfirmasi(@js($opd->status_aktif ? 'Nonaktifkan ' . $opd->nama . '? OPD ini tidak akan muncul lagi di pilihan OPD.' : 'Aktifkan kembali ' . $opd->nama . '?'), @js($opd->status_aktif ? 'Ya, Nonaktifkan' : 'Ya, Aktifkan'), 'Batal').then(ok => ok && $wire.call('ubahStatus', {{ $opd->id }}))" class="{{ $opd->status_aktif ? 'badge-success' : 'badge-danger' }} cursor-pointer hover:opacity-75" title="Klik untuk {{ $opd->status_aktif ? 'menonaktifkan' : 'mengaktifkan' }}">{{ $opd->status_aktif ? 'Aktif' : 'Nonaktif' }}</button>
                                 @else
-                                    <span class="badge-danger">Nonaktif</span>
+                                    <span class="{{ $opd->status_aktif ? 'badge-success' : 'badge-danger' }}">{{ $opd->status_aktif ? 'Aktif' : 'Nonaktif' }}</span>
                                 @endif
                             </td>
                         </tr>

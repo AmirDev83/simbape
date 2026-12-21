@@ -8,7 +8,7 @@ window.Swal = Swal;
 // seluruh app sudah tema terang, jadi toast kelihatan nyempil beda gaya.
 window.Toast = Swal.mixin({
     toast: true,
-    position: 'bottom-end',
+    position: 'top-end',
     showConfirmButton: false,
     timer: 4000,
     timerProgressBar: true,
@@ -128,6 +128,10 @@ document.addEventListener('livewire:init', () => {
         const hanyaPaging = panggilan.every((c) => METHOD_PAGING.includes(c.method));
         if (!hanyaPaging || (!adaUpdate && panggilan.length === 0)) return;
         if (component?.el?.hasAttribute('data-tanpa-loader')) return;
+        // Selama modal/form terbuka, jangan gelapkan layar: isian form tampak berkedip.
+        // Dicek se-dokumen (bukan hanya komponen ini): komponen anak di dalam modal juga terhitung.
+        const modalTerbuka = [...document.querySelectorAll('.fixed.inset-0:not(.pointer-events-none)')].some((m) => m.getClientRects().length > 0);
+        if (modalTerbuka) return;
 
         sedangMemuat++;
         clearTimeout(timerData);
@@ -142,6 +146,25 @@ document.addEventListener('livewire:init', () => {
 
     Livewire.on('notify', ({ type, message }) => {
         const iconColor = { success: '#10b981', error: '#ef4444', warning: '#f59e0b' }[type] ?? '#3b82f6';
-        window.Toast.fire({ icon: type, title: message, iconColor });
+        // Berhasil = toast di atas; gagal/peringatan = kotak info yang harus ditutup user.
+        if (type !== 'error' && type !== 'warning') {
+            window.Toast.fire({ icon: type, title: message, iconColor });
+            return;
+        }
+        window.Swal.fire({
+            icon: type,
+            iconColor,
+            title: type === 'error' ? 'Tidak bisa diproses' : 'Perhatian',
+            text: message,
+            confirmButtonText: 'Mengerti',
+            background: '#ffffff',
+            color: '#1e293b',
+            buttonsStyling: false,
+            customClass: {
+                popup: 'border border-slate-200 shadow-xl rounded-2xl',
+                title: 'text-lg font-bold text-slate-800',
+                confirmButton: 'px-5 py-2.5 rounded-lg bg-primary hover:bg-primary-hover text-white font-semibold text-sm',
+            },
+        });
     });
 });

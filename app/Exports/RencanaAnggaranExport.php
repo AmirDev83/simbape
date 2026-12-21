@@ -48,7 +48,7 @@ class RencanaAnggaranExport implements FromQuery, ShouldAutoSize, WithHeadings, 
             (float) $rka->pagu_anggaran,
             (float) $rka->total_rincian,
             (float) $rka->pagu_anggaran - (float) $rka->total_rincian,
-            $rka->status === 'draft' ? 'Draft' : ucfirst($rka->status),
+            \App\Models\RencanaAnggaran::STATUS_LABEL[$rka->status] ?? $rka->status,
         ];
     }
 

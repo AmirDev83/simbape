@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\BukuPengeluaran;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Exports\BukuPengeluaranExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\ItemPemakaianBarang;
@@ -21,12 +22,12 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]

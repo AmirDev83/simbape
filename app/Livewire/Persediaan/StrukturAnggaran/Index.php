@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\StrukturAnggaran;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Models\FungsiAnggaran;
 use App\Models\KegiatanAnggaran;
 use App\Models\Opd;
@@ -47,9 +48,10 @@ use Livewire\Component;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
     public $search = '';

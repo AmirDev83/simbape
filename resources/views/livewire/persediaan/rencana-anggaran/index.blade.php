@@ -22,14 +22,17 @@
             </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-            @if($opd)
+            @if($opd && $bolehTetapkanPptk)
+                <button type="button" wire:click="bukaPptk" class="rounded-lg bg-white text-primary hover:bg-white/90 text-sm font-semibold px-3.5 py-2 shrink-0 shadow-sm">Tetapkan PPTK</button>
+            @endif
+            @if($opd || $isPptk)
                 <select wire:model.live="tahunAnggaran" class="rounded-lg bg-white/95 border-0 text-slate-800 text-sm font-medium px-3 py-2 shadow-sm focus:outline-none focus:ring-2 focus:ring-white/50">
                     @foreach($tahunList as $t)
                         <option value="{{ $t }}">{{ $t }}</option>
                     @endforeach
                 </select>
             @endif
-            @if($opd)
+            @if($opd || $isPptk)
                 @if($this->izinkan('boleh_ekspor'))
                     <button wire:click="exportExcel" class="rounded-lg bg-white/15 hover:bg-white/25 text-white text-sm font-semibold px-3.5 py-2 flex items-center gap-2 shrink-0 transition-colors" wire:loading.attr="disabled" wire:target="exportExcel">
                         <x-spinner target="exportExcel" class="w-4 h-4 text-white" />
@@ -48,7 +51,7 @@
         :unit-kerja-list="$unitKerjaList"
         :unit-kerja-terpilih="$unitKerjaTerpilih" />
 
-    @if(! $opd)
+    @if(! $opd && ! $isPptk)
         <div class="card-simbape p-8 text-center text-slate-500 text-sm mt-4">Pilih OPD dulu di atas.</div>
     @else
         {{-- Kartu statistik -- pakai komponen reusable <x-stat-card> (2026-08-10,
@@ -93,19 +96,23 @@
                  pagination (mis. Data Rekanan), biar konsisten se-app, BUKAN
                  pola "Tampilkan X entri" dari referensi CI luar. --}}
             <div class="px-2 pt-1 pb-3">
-                <div class="relative w-full max-w-sm">
+                <div class="relative flex-1">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
                     </div>
                     <input wire:model.live.debounce.500ms="cari" type="text" class="form-input pl-10" placeholder="Cari No RKA/dokumen, kegiatan, rekening, sumber dana...">
                 </div>
             </div>
-            @if($bolehOrder && ! $ppkAda)
-        <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-2">
-            <span><strong>PPK belum ditetapkan</strong> untuk OPD/UPT ini, jadi Order Barang belum bisa dibuat.</span>
-            <a href="{{ route('persediaan.data-pengurus-pekerjaan.index', array_filter(['opdId' => $opdId, 'unitKerjaId' => $unitKerjaId])) }}" wire:navigate class="font-semibold underline">Isi di Data Pengurus Pekerjaan</a>
-        </div>
-    @endif
+            @if($opd && ! $ppkAda)
+                <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800 flex flex-wrap items-center justify-between gap-2">
+                    <span><strong>PPTK belum ada</strong> untuk OPD/UPT ini, jadi Order Barang belum bisa dibuat.</span>
+                    <a href="{{ route('persediaan.data-pengurus-pekerjaan.index', array_filter(['opdId' => $opdId, 'unitKerjaId' => $unitKerjaId])) }}" wire:navigate class="font-semibold underline">Isi di Data Pengurus Pekerjaan</a>
+                </div>
+            @elseif($jumlahTanpaPptk > 0)
+                <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-800">
+                    <strong>{{ $jumlahTanpaPptk }} sub kegiatan</strong> belum punya PPTK.@if($bolehTetapkanPptk) Klik <strong>Tetapkan PPTK</strong> di atas.@endif
+                </div>
+            @endif
 
             <div class="overflow-x-auto rounded-lg border border-bg-elevated">
                 <table class="table-simbape w-full">
@@ -118,7 +125,7 @@
                             <th>Item Barang</th>
                             <th class="text-right">Pagu / Rincian</th>
                             <th class="text-center">Status</th>
-                            @if($bolehOrder)<th></th>@endif
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -131,6 +138,11 @@
                                 <td class="text-slate-700">
                                     <span class="font-mono text-xs">{{ $rka->subKegiatan?->kode }}</span><br>
                                     <span class="text-xs">{{ $rka->subKegiatan?->nama }}</span>
+                                    @if($isPptk)
+                                        <span class="block text-xs text-slate-500 mt-0.5">{{ $rka->opd?->nama }}</span>
+                                    @else
+                                        <span class="block text-xs mt-0.5 {{ $rka->pptk ? 'text-slate-500' : 'text-amber-600' }}">PPTK: {{ $rka->pptk?->nama ?? 'belum ditetapkan' }}</span>
+                                    @endif
                                 </td>
                                 <td class="text-slate-700">
                                     <span class="font-mono text-xs">{{ $rka->kodeAnggaran?->kode }}</span><br>
@@ -146,27 +158,30 @@
                                         @endif
                                     </button>
                                 </td>
-                                <td class="text-right font-mono">
+                                <td class="text-right whitespace-nowrap font-mono">
                                     <span class="text-slate-800">Rp {{ number_format($rka->pagu_anggaran, 0, ',', '.') }}</span><br>
                                     <span class="text-xs {{ $rka->total_rincian > $rka->pagu_anggaran ? 'text-red-500' : 'text-slate-500' }}">Rp {{ number_format($rka->total_rincian, 0, ',', '.') }}</span>
                                 </td>
                                 <td class="text-center">
                                     @if($rka->status === 'draft')
-                                        <span class="badge-warning">Draft</span>
+                                        <span class="badge-warning whitespace-nowrap">{{ \App\Models\RencanaAnggaran::STATUS_LABEL['draft'] }}</span>
                                     @else
-                                        <span class="badge-status bg-blue-50 text-blue-600 border-blue-200">{{ ucfirst($rka->status) }}</span>
+                                        <span class="badge-status bg-blue-50 text-blue-600 border-blue-200 whitespace-nowrap">{{ \App\Models\RencanaAnggaran::STATUS_LABEL[$rka->status] ?? $rka->status }}</span>
                                     @endif
                                 </td>
-                                @if($bolehOrder)
-                                    <td class="text-right">
-                                        @if(in_array($rka->status, ['draft', 'diproses'], true) && $rka->detail_count > 0)
-                                            <button type="button" wire:click="$dispatch('buka-order', { rkaId: {{ $rka->id }} })" class="btn-primary !py-1.5 !px-3 text-xs disabled:opacity-50 disabled:cursor-not-allowed" @disabled(! $ppkAda && ! $rka->pptk_id)>Order</button>
+                                <td>
+                                    <div class="flex flex-col items-stretch gap-1.5 w-32 ml-auto">
+                                        @if($bolehOrder && in_array($rka->status, ['draft', 'diproses'], true) && $rka->detail_count > 0)
+                                            <button type="button" wire:click="$dispatch('buka-order', { rkaId: {{ $rka->id }} })" class="btn-primary !py-1.5 !px-3 text-xs justify-center disabled:opacity-50 disabled:cursor-not-allowed" @disabled(! $rka->pptk_id) title="{{ $rka->pptk_id ? 'Buat Order' : 'Tetapkan PPTK dulu' }}">Order</button>
                                         @endif
-                                    </td>
-                                @endif
+                                        @if($n = $jumlahOrder->get($rka->id))
+                                            <button type="button" wire:click="bukaOrderRka({{ $rka->id }})" class="inline-flex items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-blue-100 whitespace-nowrap">Lihat Order ({{ $n }})</button>
+                                        @endif
+                                    </div>
+                                </td>
                             </tr>
                         @empty
-                            <tr><td colspan="{{ $bolehOrder ? 8 : 7 }}" class="text-center text-slate-500 text-sm py-8">Belum ada RKA di tahun {{ $tahunAnggaran }}. RKA dimasukkan lewat menu Import RKA.</td></tr>
+                            <tr><td colspan="8" class="text-center text-slate-500 text-sm py-8">Belum ada RKA di tahun {{ $tahunAnggaran }}. RKA dimasukkan lewat menu Import RKA.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -176,6 +191,96 @@
             @endif
         </div>
     @endif
+
+    {{-- Daftar Order milik 1 RKA --}}
+    <div x-data="{ show: @entangle('orderModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-3xl animate-fade-in flex flex-col max-h-[88vh]">
+            <div class="px-6 py-4 rounded-t-xl bg-gradient-to-r from-primary to-primary-hover flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 class="text-base font-bold text-white leading-tight">Order dari RKA {{ $orderRka?->no_rka }}</h3>
+                    <p class="text-xs text-white/75 leading-tight">{{ $orderRka?->subKegiatan?->nama }} — {{ $orderRka?->kodeAnggaran?->nama }}</p>
+                </div>
+                <button type="button" @click="show = false" class="text-white/80 hover:text-white text-xl leading-none">&times;</button>
+            </div>
+            <div class="overflow-y-auto p-5 space-y-4">
+                @foreach($daftarOrder as $o)
+                    <div class="rounded-lg border border-bg-elevated" wire:key="order-rka-{{ $o->id }}">
+                        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 rounded-t-lg">
+                            <div class="min-w-0">
+                                <p class="text-sm font-semibold text-slate-800">No Pesanan {{ $o->no_pesanan }} <span class="font-mono text-xs text-slate-500">({{ $o->no_order }})</span></p>
+                                <p class="text-xs text-slate-500">{{ $o->tgl_pesanan?->format('d/m/Y') }} · {{ $o->rekanan?->nama_perusahaan ?? '-' }}</p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="badge-status {{ $o->status === 'dibatalkan' ? 'bg-red-50 text-red-600 border-red-200' : 'bg-blue-50 text-blue-600 border-blue-200' }}">{{ $o->status === 'dibatalkan' ? 'Dibatalkan' : (\App\Models\PesananBarang::STATUS_LABEL[$o->status] ?? $o->status) }}</span>
+                                @if($bolehProses)
+                                    <button type="button" wire:click="$dispatch('lihat-order', { id: {{ $o->id }} })" class="btn-primary !py-1.5 !px-3 text-xs">Buka</button>
+                                @endif
+                            </div>
+                        </div>
+                        <table class="w-full text-xs">
+                            @foreach($o->item as $item)
+                                <tr class="border-t border-bg-elevated">
+                                    <td class="px-4 py-1.5 text-slate-700">{{ $item->barang?->nama }}</td>
+                                    <td class="px-2 py-1.5 text-right whitespace-nowrap text-slate-600">{{ $item->kuantitas + 0 }} {{ $item->barang?->satuan }} × {{ number_format($item->harga_satuan, 0, ',', '.') }}</td>
+                                    <td class="px-4 py-1.5 text-right whitespace-nowrap font-mono text-slate-800">{{ number_format($item->subtotal, 0, ',', '.') }}</td>
+                                </tr>
+                            @endforeach
+                            <tr class="border-t border-bg-elevated font-semibold">
+                                <td class="px-4 py-2" colspan="2">Total</td>
+                                <td class="px-4 py-2 text-right whitespace-nowrap font-mono">Rp {{ number_format($o->item->sum('subtotal'), 0, ',', '.') }}</td>
+                            </tr>
+                        </table>
+                    </div>
+                @endforeach
+            </div>
+        </div>
+    </div>
+
+    {{-- Tetapkan PPTK per sub kegiatan --}}
+    <div x-data="{ show: @entangle('pptkModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div class="bg-bg-secondary border border-bg-elevated rounded-xl shadow-2xl w-full max-w-3xl animate-fade-in flex flex-col max-h-[88vh]">
+            <div class="px-6 py-4 rounded-t-xl bg-gradient-to-r from-primary to-primary-hover">
+                <h3 class="text-base font-bold text-white leading-tight">Tetapkan PPTK</h3>
+                <p class="text-xs text-white/75 leading-tight">Per sub kegiatan, tahun {{ $tahunAnggaran }}. Semua baris rekening di bawahnya ikut terisi.</p>
+            </div>
+            <div class="px-5 py-3 border-b border-bg-elevated flex flex-wrap items-center gap-2 text-sm">
+                <span class="text-slate-600">Isi semua yang masih kosong dengan</span>
+                <select wire:model.live="isiSemuaPptk" class="form-input w-auto !py-1.5">
+                    <option value="">-- pilih --</option>
+                    @foreach($daftarPptk as $p)
+                        <option value="{{ $p->pegawai_id }}">{{ $p->pegawai?->nama }}</option>
+                    @endforeach
+                </select>
+                <button type="button" wire:click="kosongkanPptk" class="ml-auto rounded-lg bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-500/20">Kosongkan semua</button>
+            </div>
+            <div class="overflow-y-auto divide-y divide-bg-elevated">
+                @foreach($subKegiatanList as $sub)
+                    <div class="px-5 py-2.5 grid sm:grid-cols-[1fr_16rem] gap-2 items-center" wire:key="pptk-sub-{{ $sub->id }}">
+                        <div class="min-w-0">
+                            <p class="font-mono text-xs text-slate-500">{{ $sub->kode }}</p>
+                            <p class="text-sm text-slate-800">{{ $sub->nama }}</p>
+                        </div>
+                        <select wire:model="pilihanPptk.{{ $sub->id }}" class="form-input !py-1.5 text-sm">
+                            <option value="">Belum ditetapkan</option>
+                            @if($lama = $pptkKeluar->get($pptkAwal[$sub->id] ?? ''))
+                                <option value="{{ $pptkAwal[$sub->id] }}">{{ $lama }} (tidak lagi di daftar)</option>
+                            @endif
+                            @foreach($daftarPptk as $p)
+                                <option value="{{ $p->pegawai_id }}">{{ $p->pegawai?->nama }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endforeach
+            </div>
+            <div class="px-6 py-3 border-t border-bg-elevated flex justify-end gap-3 bg-slate-50 rounded-b-xl">
+                <button type="button" @click="show = false" class="btn-ghost">Batal</button>
+                <button type="button" wire:click="simpanPptk" class="btn-primary flex items-center gap-2" wire:loading.attr="disabled" wire:target="simpanPptk">
+                    <x-spinner target="simpanPptk" />
+                    Simpan
+                </button>
+            </div>
+        </div>
+    </div>
 
     {{-- Modal Kelola Detail Barang --}}
     <div x-data="{ show: @entangle('detailModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">
@@ -233,7 +338,7 @@
                             </div>
                             <div class="flex-1 min-w-[10rem]">
                                 <label class="form-label">Harga Satuan</label>
-                                <input type="number" step="0.01" wire:model="hargaSatuan" class="form-input">
+                                <x-input-rupiah model="hargaSatuan" />
                                 @error('hargaSatuan') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                             </div>
                             @if($editDetailId)
@@ -290,5 +395,8 @@
 
     @if($bolehOrder)
         <livewire:persediaan.pengadaan.form-order />
+    @endif
+    @if($bolehProses)
+        <livewire:persediaan.pengadaan.index :hanya-modal="true" />
     @endif
 </div>

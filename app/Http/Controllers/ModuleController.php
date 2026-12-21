@@ -69,6 +69,9 @@ class ModuleController extends Controller
         // placeholder generik `dashboard`) -- modul lain (msh cuma
         // Administrator) tetap ke placeholder sampai py Beranda sendiri.
         $tujuan = $module->kode === 'persediaan' ? 'persediaan.home.index' : 'dashboard';
+        if ($user->isPptk() && $module->kode === 'persediaan') {
+            $tujuan = 'persediaan.rencana-anggaran.index'; // satu-satunya menu PPTK
+        }
 
         return redirect()->route($tujuan)->with('success', 'Berhasil masuk ke Modul ' . $module->nama);
     }

@@ -2,18 +2,22 @@
 
 namespace App\Livewire\Persediaan\PemakaianBarang;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
+use App\Models\Barang;
 use App\Models\ItemPemakaianBarang;
 use App\Models\Opd;
 use App\Models\Pegawai;
 use App\Models\PemakaianBarang;
 use App\Models\Ruangan;
 use App\Models\StokOpname;
+use App\Models\StokOpnameFisik;
 use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -24,9 +28,9 @@ use Livewire\WithPagination;
  * memory session "operasional-penyaluran-design" utk desain lengkap &
  * docblock model `PemakaianBarang`.
  *
- * BEDA dari Penerimaan Hibah (meski pola 1-tahap & staging barang SAMA):
- * - Arahnya KELUAR -- verifikasi MENGURANGI `stok_opname`, bukan menambah
- *   (`StokOpname::upsertMutasi(arah: 'keluar')`).
+ * BEDA dari Penerimaan Hibah (meski staging barang SAMA):
+ * - Arahnya KELUAR -- TANPA verifikasi: Simpan langsung MENGURANGI
+ *   `stok_opname`; ubah/hapus mengoreksi pada bulan transaksi asal.
  * - Barang dipilih HANYA dari yg py stok tersedia (`StokOpname::stokTerkini()`
  *   qty_akhir>0), BUKAN bebas dari semua barang aktif.
  * - `ruangan_id` (tujuan) + `penerima_id` (PIC pegawai, dropdown) WAJIB.
@@ -34,12 +38,12 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction, WithPagination;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -52,6 +56,7 @@ class Index extends Component
     public $statusFilter = '';
 
     public $isModalOpen = false;
+    #[Locked]
     public $editId;
     public $ruanganId;
     public $penerimaId;
@@ -66,6 +71,7 @@ class Index extends Component
     public $barangId;
     public $kuantitasBaru;
     public $hargaBaru;
+    public bool $tambahBarangOpen = true; // saat Ubah, form tambah barang disembunyikan
 
     public function mount()
     {
@@ -122,6 +128,41 @@ class Index extends Component
         });
     }
 
+    public function exportExcel()
+    {
+        if ($this->tolakJikaTidakBoleh('boleh_ekspor')) {
+            return;
+        }
+        $pengguna = auth()->user();
+        if (! $pengguna->isSuperAdmin() && ! $pengguna->isAdmin()) {
+            $this->opdId = $pengguna->pegawai?->opd_id;
+            $this->unitKerjaId = $pengguna->unitKerjaScopeId();
+        }
+        if (! $this->opdId) {
+            session()->flash('error', 'Pilih OPD dulu.');
+            return;
+        }
+
+        $query = \App\Models\PemakaianBarang::query()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)
+            ->whereYear('created_at', $this->tahunAnggaran)
+            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter));
+
+        $baris = [];
+        foreach ($this->terapkanPencarian($query)->with(['ruangan', 'penerima', 'item.barang'])->orderBy('id')->get() as $t) {
+            foreach ($t->item as $i) {
+                $baris[] = [
+                    $t->no_transaksi, $t->tgl_dokumen?->format('d/m/Y'), $t->no_dokumen, $t->ruangan?->nama, $t->penerima?->nama,
+                    $i->barang?->nama, $i->barang?->satuan, (float) $i->kuantitas, (float) $i->harga_satuan, (float) $i->subtotal,
+                ];
+            }
+        }
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\DaftarExport(['No Transaksi', 'Tanggal', 'No Dokumen', 'Ruangan', 'Penerima', 'Barang', 'Satuan', 'Jumlah', 'Harga', 'Subtotal'], $baris),
+            "Pemakaian_Barang_{$this->tahunAnggaran}_" . now()->format('Ymd_His') . '.xlsx',
+        );
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -140,6 +181,7 @@ class Index extends Component
         $jumlahTotal = 0;
         $jumlahDraft = 0;
         $jumlahTerverifikasi = 0;
+        $totalNilai = 0;
 
         if ($this->opdId) {
             $queryDasar = fn () => PemakaianBarang::where('opd_id', $this->opdId)
@@ -149,6 +191,7 @@ class Index extends Component
             $jumlahTotal = $queryDasar()->count();
             $jumlahTerverifikasi = $queryDasar()->where('status', 'terverifikasi')->count();
             $jumlahDraft = $jumlahTotal - $jumlahTerverifikasi;
+            $totalNilai = (float) $queryDasar()->sum('total_nilai');
 
             $query = $queryDasar();
             if ($this->statusFilter) {
@@ -166,20 +209,15 @@ class Index extends Component
         // BEDA dari Penerimaan Hibah yg bebas dari semua barang aktif,
         // krn ini KELUAR (barangnya harus benar2 ada fisiknya di gudang).
         $barangIdSudahDipilih = collect($this->itemDipilih)->pluck('barangId')->all();
-        $barangList = collect();
-        if ($this->opdId) {
-            $barangList = StokOpname::stokTerkini($this->opdId, $this->unitKerjaId)
-                ->filter(fn ($s) => $s->qty_akhir > 0 && ! in_array($s->barang_id, $barangIdSudahDipilih))
-                ->map(fn ($s) => (object) [
-                    'id' => $s->barang_id,
-                    'nama' => "{$s->nama_barang} (sisa " . rtrim(rtrim(number_format($s->qty_akhir, 2, ',', '.'), '0'), ',') . " {$s->satuan})",
-                    'qtyTersedia' => (float) $s->qty_akhir,
-                    'satuan' => $s->satuan,
-                    'hargaSatuan' => (float) $s->harga_satuan,
-                ])
-                ->sortBy('nama')
-                ->values();
-        }
+        $saldo = $this->opdId ? $this->saldoTersedia() : collect();
+        $barangList = $saldo
+            ->filter(fn ($s) => $s->qty > 0 && ! in_array($s->barang_id, $barangIdSudahDipilih))
+            ->map(fn ($s) => (object) [
+                'id' => $s->barang_id,
+                'nama' => "{$s->nama} (saldo {$this->angka($s->qty)} {$s->satuan})",
+            ])
+            ->sortBy('nama')
+            ->values();
 
         $totalDipilih = collect($this->itemDipilih)->sum('subtotal');
 
@@ -204,9 +242,12 @@ class Index extends Component
             'daftar' => $daftar,
             'jumlahTotal' => $jumlahTotal,
             'jumlahDraft' => $jumlahDraft,
+            'totalNilai' => $totalNilai,
             'jumlahTerverifikasi' => $jumlahTerverifikasi,
             'tahunList' => range((int) date('Y') + 1, (int) date('Y') - 2),
             'barangList' => $barangList,
+            'saldo' => $saldo,
+            'alasanKunci' => $itemEdit ? $this->alasanKunci($itemEdit) : null,
             'ruanganList' => $ruanganList,
             'pegawaiList' => $pegawaiList,
             'totalDipilih' => $totalDipilih,
@@ -243,6 +284,7 @@ class Index extends Component
         // (read-only, blade yang kunci input berdasarkan $itemEdit->status).
 
         $this->resetForm();
+        $this->tambahBarangOpen = false;
         $this->editId = $item->id;
         $this->ruanganId = $item->ruangan_id;
         $this->penerimaId = $item->penerima_id;
@@ -318,11 +360,85 @@ class Index extends Component
         session()->flash('success', 'Ruangan ditambahkan dan dipilih.');
     }
 
+    /**
+     * Saldo yang boleh dipakai per barang. Saat mengubah transaksi lama,
+     * jumlah milik transaksi itu dikembalikan dulu, dan saldo terendah sejak
+     * bulan asalnya yang dipakai (supaya tak ada bulan yang jadi minus).
+     */
+    private function saldoTersedia()
+    {
+        $lama = collect();
+        $sejak = null;
+        if ($this->editId) {
+            $trx = PemakaianBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->with('item')->find($this->editId);
+            if ($trx && $trx->status === 'terverifikasi') {
+                $lama = $trx->item->groupBy('barang_id')->map(fn ($r) => (float) $r->sum('kuantitas'));
+                $sejak = $trx->diverifikasi_pada?->format('Ym');
+            }
+        }
+
+        return StokOpname::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->get()
+            ->groupBy('barang_id')
+            ->map(function ($rows, $barangId) use ($lama, $sejak) {
+                $rows = $rows->sortBy(fn ($r) => sprintf('%04d%02d', $r->tahun_anggaran, $r->bulan))->values();
+                $akhir = $rows->last();
+                $qty = (float) $akhir->qty_akhir;
+
+                if ($lama->has($barangId)) {
+                    $qty = (float) $rows->filter(fn ($r) => sprintf('%04d%02d', $r->tahun_anggaran, $r->bulan) >= $sejak)->min('qty_akhir') + $lama[$barangId];
+                }
+
+                return (object) [
+                    'barang_id' => (int) $barangId,
+                    'nama' => $akhir->nama_barang,
+                    'satuan' => $akhir->satuan,
+                    'qty' => round($qty, 2),
+                    'harga' => (float) $akhir->harga_satuan,
+                ];
+            });
+    }
+
+    private function angka($n): string
+    {
+        return rtrim(rtrim(number_format((float) $n, 2, ',', '.'), '0'), ',');
+    }
+
     public function updatedBarangId($value)
     {
-        $barang = $value ? StokOpname::stokTerkini($this->opdId, $this->unitKerjaId)->firstWhere('barang_id', (int) $value) : null;
-        $this->kuantitasBaru = null;
-        $this->hargaBaru = $barang?->harga_satuan;
+        $barang = $value ? $this->saldoTersedia()->get((int) $value) : null;
+        $this->kuantitasBaru = $barang?->qty;
+        $this->hargaBaru = $barang?->harga;
+        $this->resetValidation(['barangId', 'kuantitasBaru', 'hargaBaru']);
+    }
+
+    public function updatedKuantitasBaru($value)
+    {
+        $this->resetValidation('kuantitasBaru');
+        $barang = $this->barangId ? $this->saldoTersedia()->get((int) $this->barangId) : null;
+        if ($barang && (float) $value > $barang->qty) {
+            $this->addError('kuantitasBaru', "Melebihi saldo ({$this->angka($barang->qty)} {$barang->satuan}).");
+        }
+    }
+
+    /** Jumlah barang di daftar diubah langsung. */
+    public function updatedItemDipilih($value, $key)
+    {
+        [$i, $kolom] = array_pad(explode('.', (string) $key), 2, null);
+        if ($kolom !== 'kuantitas' || ! isset($this->itemDipilih[$i])) {
+            return;
+        }
+
+        $this->resetValidation("itemDipilih.{$i}.kuantitas");
+        $barang = $this->saldoTersedia()->get((int) $this->itemDipilih[$i]['barangId']);
+        $qty = (float) $value;
+
+        if ($qty <= 0) {
+            $this->addError("itemDipilih.{$i}.kuantitas", 'Kuantitas harus lebih dari 0.');
+        } elseif ($qty > ($barang->qty ?? 0)) {
+            $this->addError("itemDipilih.{$i}.kuantitas", "Melebihi saldo ({$this->angka($barang->qty ?? 0)}).");
+        }
+
+        $this->itemDipilih[$i]['subtotal'] = max($qty, 0) * (float) $this->itemDipilih[$i]['harga'];
     }
 
     public function tambahItemKeStaging()
@@ -334,28 +450,24 @@ class Index extends Component
         ]);
 
         if (collect($this->itemDipilih)->pluck('barangId')->contains((int) $this->barangId)) {
-            $this->addError('barangId', 'Barang ini sudah ditambahkan. Hapus dulu barisnya kalau mau ubah kuantitas/harga.');
+            $this->addError('barangId', 'Barang ini sudah ada di daftar. Ubah jumlahnya di daftar.');
             return;
         }
 
-        $stok = StokOpname::stokTerkini($this->opdId, $this->unitKerjaId)->firstWhere('barang_id', (int) $this->barangId);
+        $barang = $this->saldoTersedia()->get((int) $this->barangId);
         $kuantitas = (float) $this->kuantitasBaru;
 
-        // Toast (session flash), BUKAN addError() -- dikoreksi user 2026-08-15:
-        // pesan addError di kolom sempit "Kuantitas" (w-28) bikin layout
-        // geser/berantakan (Harga & tombol Tambah ikut turun). Guard-nya
-        // TETAP jalan sama ketatnya, cuma cara nampilkannya yg dipindah.
-        if (! $stok || $kuantitas > (float) $stok->qty_akhir) {
-            session()->flash('error', 'Kuantitas melebihi sisa stok tersedia (' . rtrim(rtrim(number_format($stok->qty_akhir ?? 0, 2, ',', '.'), '0'), ',') . ' ' . ($stok->satuan ?? '') . ').');
+        if (! $barang || $kuantitas > $barang->qty) {
+            $this->addError('kuantitasBaru', "Melebihi saldo ({$this->angka($barang->qty ?? 0)} " . ($barang->satuan ?? '') . ').');
             return;
         }
 
         $harga = (float) $this->hargaBaru;
 
         $this->itemDipilih[] = [
-            'barangId' => $stok->barang_id,
-            'nama' => $stok->nama_barang,
-            'satuan' => $stok->satuan,
+            'barangId' => $barang->barang_id,
+            'nama' => $barang->nama,
+            'satuan' => $barang->satuan,
             'kuantitas' => $kuantitas,
             'harga' => $harga,
             'subtotal' => $kuantitas * $harga,
@@ -378,22 +490,60 @@ class Index extends Component
         $this->resetValidation(['barangId', 'kuantitasBaru', 'hargaBaru']);
     }
 
+    /** Operator tidak boleh menggeser OPD/UPT lewat URL. */
+    private function kunciScope(): void
+    {
+        $user = auth()->user();
+        if (! $user->isSuperAdmin() && ! $user->isAdmin()) {
+            $this->opdId = $user->pegawai?->opd_id;
+            $this->unitKerjaId = $user->unitKerjaScopeId();
+        }
+    }
+
+    /** Alasan transaksi yang sudah memotong stok tidak boleh diubah/dihapus. */
+    private function alasanKunci(PemakaianBarang $trx): ?string
+    {
+        if ($trx->status !== 'terverifikasi' || ! $trx->diverifikasi_pada) {
+            return null;
+        }
+        if ($trx->diverifikasi_pada->year < (int) now()->format('Y')) {
+            return 'Transaksi tahun sebelumnya sudah masuk laporan tahunan.';
+        }
+        $sudahOpname = StokOpnameFisik::where('opd_id', $trx->opd_id)->where('unit_kerja_id', $trx->unit_kerja_id)
+            ->where('status', 'tutup')->where('diselesaikan_pada', '>=', $trx->diverifikasi_pada)->exists();
+
+        return $sudahOpname ? 'Sudah diperhitungkan dalam Stok Opname yang selesai.' : null;
+    }
+
+    /** Kembalikan stok yang dipotong transaksi ini (dipanggil di dalam transaksi DB). */
+    private function kembalikanStok(PemakaianBarang $trx): void
+    {
+        foreach ($trx->item()->with('barang.jenisBarang')->get() as $it) {
+            StokOpname::koreksiKeluar(
+                $trx->diverifikasi_pada->year, $trx->diverifikasi_pada->month, $trx->opd_id, $trx->unit_kerja_id,
+                $it->barang, -(float) $it->kuantitas, -(float) $it->subtotal, (float) $it->harga_satuan, auth()->id(),
+            );
+        }
+    }
+
     public function store()
     {
         if ($this->tolakJikaTidakBoleh($this->editId ? 'boleh_ubah' : 'boleh_tambah')) {
             $this->closeModal();
             return;
         }
+        $this->kunciScope();
 
+        $this->resetValidation();
         $this->validate([
             'ruanganId' => 'required|exists:ruangan,id',
-            'penerimaId' => 'required|exists:pegawai,id',
+            'penerimaId' => 'required|exists:pegawai,id,deleted_at,NULL',
             'noDokumen' => 'nullable|string|max:100',
             'tglDokumen' => 'nullable|date',
         ]);
 
         if (empty($this->itemDipilih)) {
-            $this->addError('ruanganId', 'Tambahkan minimal 1 barang.');
+            $this->addError('daftarBarang', 'Tambahkan minimal 1 barang.');
             return;
         }
 
@@ -402,48 +552,88 @@ class Index extends Component
             'unit_kerja_id' => $this->unitKerjaId,
             'ruangan_id' => $this->ruanganId,
             'no_dokumen' => $this->noDokumen,
-            'tgl_dokumen' => $this->tglDokumen,
+            'tgl_dokumen' => $this->tglDokumen ?: null,
             'penerima_id' => $this->penerimaId,
             'keterangan' => $this->keterangan,
-            'total_nilai' => collect($this->itemDipilih)->sum('subtotal'),
         ];
 
         $item = null;
 
-        DB::transaction(function () use ($data, &$item) {
-            if ($this->editId) {
-                $item = PemakaianBarang::where('opd_id', $this->opdId)->find($this->editId);
-                if (! $item || $item->status !== 'draft') {
-                    throw new \RuntimeException('Data tidak ditemukan atau sudah terverifikasi.');
+        try {
+            DB::transaction(function () use ($data, &$item) {
+                // Kunci baris stok OPD/UPT ini supaya dua operator tak memakai saldo yang sama.
+                StokOpname::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->lockForUpdate()->get();
+
+                if ($this->editId) {
+                    $item = PemakaianBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->lockForUpdate()->find($this->editId);
+                    if (! $item) {
+                        throw new \DomainException('Data tidak ditemukan.');
+                    }
+                    if ($alasan = $this->alasanKunci($item)) {
+                        throw new \DomainException($alasan);
+                    }
                 }
-                $item->update($data);
-                ItemPemakaianBarang::where('pemakaian_id', $item->id)->delete();
-            } else {
-                $data['status'] = 'draft';
-                $data['dibuat_oleh'] = auth()->id();
-                $item = $this->simpanBaruDenganRetryNoTransaksi($data);
-            }
 
-            foreach ($this->itemDipilih as $b) {
-                ItemPemakaianBarang::create([
-                    'pemakaian_id' => $item->id,
-                    'barang_id' => $b['barangId'],
-                    'kuantitas' => $b['kuantitas'],
-                    'harga_satuan' => $b['harga'],
-                    'subtotal' => $b['subtotal'],
-                ]);
-            }
-        });
+                // Saldo dihitung SEBELUM stok lama dikembalikan (sudah termasuk jumlah lama).
+                $saldo = $this->saldoTersedia();
+                foreach ($this->itemDipilih as $b) {
+                    $qty = (float) $b['kuantitas'];
+                    $tersedia = $saldo->get((int) $b['barangId'])?->qty ?? 0;
+                    if ($qty <= 0 || $qty > $tersedia) {
+                        throw new \DomainException("Jumlah {$b['nama']} harus di atas 0 dan tidak melebihi saldo ({$this->angka($tersedia)} {$b['satuan']}).");
+                    }
+                }
 
-        $namaRuangan = $item->ruangan?->nama ?? Ruangan::find($this->ruanganId)?->nama;
+                $waktu = now();
+                if ($item && $item->status === 'terverifikasi') {
+                    $this->kembalikanStok($item);
+                    $waktu = $item->diverifikasi_pada;
+                }
+
+                $data['total_nilai'] = collect($this->itemDipilih)->sum(fn ($b) => (float) $b['kuantitas'] * (float) $b['harga']);
+                $data['status'] = 'terverifikasi';
+                $data['diverifikasi_oleh'] = auth()->id();
+                $data['diverifikasi_pada'] = $waktu;
+
+                if ($item) {
+                    $item->update($data);
+                    ItemPemakaianBarang::where('pemakaian_id', $item->id)->delete();
+                } else {
+                    $data['dibuat_oleh'] = auth()->id();
+                    $item = $this->simpanBaruDenganRetryNoTransaksi($data);
+                }
+
+                $barang = Barang::with('jenisBarang')->findMany(collect($this->itemDipilih)->pluck('barangId'))->keyBy('id');
+                foreach ($this->itemDipilih as $b) {
+                    $qty = (float) $b['kuantitas'];
+                    $subtotal = $qty * (float) $b['harga'];
+                    ItemPemakaianBarang::create([
+                        'pemakaian_id' => $item->id,
+                        'barang_id' => $b['barangId'],
+                        'kuantitas' => $qty,
+                        'harga_satuan' => $b['harga'],
+                        'subtotal' => $subtotal,
+                    ]);
+                    StokOpname::koreksiKeluar(
+                        $waktu->year, $waktu->month, (int) $this->opdId, $this->unitKerjaId ? (int) $this->unitKerjaId : null,
+                        $barang[$b['barangId']], $qty, $subtotal, (float) $b['harga'], auth()->id(),
+                    );
+                }
+            });
+        } catch (\DomainException $e) {
+            $this->addError('daftarBarang', $e->getMessage());
+            return;
+        }
+
+        $nilai = 'Rp ' . number_format($item->total_nilai, 0, ',', '.');
         UserActivityLogger::log(
             $this->editId ? 'ubah' : 'tambah', 'persediaan', 'pemakaian-barang',
-            ($this->editId ? 'Mengubah' : 'Membuat') . " Pemakaian Barang {$item->no_transaksi} ke {$namaRuangan}, nilai Rp " . number_format($data['total_nilai'], 0, ',', '.'),
+            ($this->editId ? 'Mengubah' : 'Membuat') . " Pemakaian Barang {$item->no_transaksi} ke {$item->ruangan?->nama}, nilai {$nilai} -- stok gudang disesuaikan",
             'PemakaianBarang', $item->id, $item->no_transaksi,
-            null, ['No Transaksi' => $item->no_transaksi, 'Nilai' => 'Rp ' . number_format($data['total_nilai'], 0, ',', '.')],
+            null, ['No Transaksi' => $item->no_transaksi, 'Nilai' => $nilai],
         );
 
-        session()->flash('success', "Pemakaian Barang {$item->no_transaksi} berhasil disimpan.");
+        session()->flash('success', "Pemakaian Barang {$item->no_transaksi} disimpan. Saldo stok sudah diperbarui.");
         $this->closeModal();
     }
 
@@ -464,7 +654,8 @@ class Index extends Component
     private function generateNoTransaksi(): string
     {
         $kodeOpd = Opd::find($this->opdId)?->kode ?? 'OPD';
-        $urutan = PemakaianBarang::where('opd_id', $this->opdId)->whereYear('created_at', $this->tahunAnggaran)->count() + 1;
+        $terakhir = PemakaianBarang::where('opd_id', $this->opdId)->where('no_transaksi', 'like', "{$this->tahunAnggaran}.{$kodeOpd}.PK.%")->max('no_transaksi');
+        $urutan = (int) substr((string) $terakhir, -4) + 1;
 
         return "{$this->tahunAnggaran}.{$kodeOpd}.PK." . str_pad((string) $urutan, 4, '0', STR_PAD_LEFT);
     }
@@ -485,101 +676,45 @@ class Index extends Component
         $this->tglDokumen = date('Y-m-d');
         $this->keterangan = null;
         $this->itemDipilih = [];
+        $this->tambahBarangOpen = true;
         $this->resetSubFormBarang();
     }
 
-    // ─── Hapus (hanya draft) ──────────────────────────────────────────────
+    // ─── Hapus (stok dikembalikan) ────────────────────────────────────────
 
     public function delete($id)
     {
         if ($this->tolakJikaTidakBoleh('boleh_hapus')) {
             return;
         }
+        $this->kunciScope();
 
         $item = PemakaianBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $item) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;
         }
-        if ($item->status !== 'draft') {
-            session()->flash('error', 'Pemakaian yang sudah terverifikasi tidak dapat dihapus.');
+        if ($alasan = $this->alasanKunci($item)) {
+            session()->flash('error', $alasan);
             return;
         }
 
         $noTransaksi = $item->no_transaksi;
-        $item->delete(); // item ikut kehapus (cascadeOnDelete)
+        DB::transaction(function () use ($item) {
+            StokOpname::where('opd_id', $item->opd_id)->where('unit_kerja_id', $item->unit_kerja_id)->lockForUpdate()->get();
+            if ($item->status === 'terverifikasi') {
+                $this->kembalikanStok($item);
+            }
+            $item->delete(); // item ikut kehapus (cascadeOnDelete)
+        });
 
         UserActivityLogger::log(
             'hapus', 'persediaan', 'pemakaian-barang',
-            "Menghapus Pemakaian Barang {$noTransaksi}",
+            "Menghapus Pemakaian Barang {$noTransaksi} -- stok dikembalikan",
             'PemakaianBarang', $id, $noTransaksi,
             ['No Transaksi' => $noTransaksi], null,
         );
 
-        session()->flash('success', "Pemakaian Barang {$noTransaksi} berhasil dihapus.");
-    }
-
-    // ─── Verifikasi (WAJIB mengurangi stok_opname, mengunci total) ───────
-
-    public function verifikasi($id)
-    {
-        if ($this->tolakJikaTidakBoleh('boleh_verifikasi')) {
-            return;
-        }
-
-        $item = PemakaianBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->with('item.barang.jenisBarang')->find($id);
-        if (! $item) {
-            session()->flash('error', 'Data tidak ditemukan.');
-            return;
-        }
-        if ($item->status !== 'draft') {
-            session()->flash('error', 'Pemakaian ini sudah terverifikasi.');
-            return;
-        }
-        if ($item->item->count() === 0) {
-            session()->flash('error', 'Belum ada barang -- tidak bisa diverifikasi.');
-            return;
-        }
-
-        // Guard ULANG stok tersedia pas verifikasi (bukan cuma pas staging) --
-        // stok bisa saja sudah berkurang krn Pemakaian LAIN diverifikasi lebih
-        // dulu sejak baris ini dibuat draft (race condition antar operator).
-        $stokTerkini = StokOpname::stokTerkini($item->opd_id, $item->unit_kerja_id)->keyBy('barang_id');
-        foreach ($item->item as $it) {
-            $tersedia = (float) ($stokTerkini->get($it->barang_id)?->qty_akhir ?? 0);
-            if ((float) $it->kuantitas > $tersedia) {
-                session()->flash('error', "Stok {$it->barang?->nama} tidak cukup (tersedia {$tersedia} {$it->barang?->satuan}, diminta {$it->kuantitas}). Ubah dulu kuantitasnya.");
-                return;
-            }
-        }
-
-        $tahun = (int) now()->format('Y');
-        $bulan = (int) now()->format('n');
-
-        DB::transaction(function () use ($item, $tahun, $bulan) {
-            $item->update([
-                'status' => 'terverifikasi',
-                'diverifikasi_oleh' => auth()->id(),
-                'diverifikasi_pada' => now(),
-            ]);
-
-            foreach ($item->item as $it) {
-                StokOpname::upsertMutasi(
-                    $tahun, $bulan, $item->opd_id, $item->unit_kerja_id, $it->barang_id,
-                    'keluar', (float) $it->kuantitas, (float) $it->subtotal,
-                    $it->barang?->nama, $it->barang?->satuan, $it->barang?->jenisBarang?->nama,
-                    (float) $it->harga_satuan, auth()->id(),
-                );
-            }
-        });
-
-        UserActivityLogger::log(
-            'verifikasi', 'persediaan', 'pemakaian-barang',
-            "Memverifikasi Pemakaian Barang {$item->no_transaksi} -- stok gudang berkurang",
-            'PemakaianBarang', $item->id, $item->no_transaksi,
-            ['Status' => 'draft'], ['Status' => 'terverifikasi'],
-        );
-
-        session()->flash('success', "Pemakaian Barang {$item->no_transaksi} berhasil diverifikasi. Stok gudang berkurang.");
+        session()->flash('success', "Pemakaian Barang {$noTransaksi} dihapus. Stok dikembalikan.");
     }
 }

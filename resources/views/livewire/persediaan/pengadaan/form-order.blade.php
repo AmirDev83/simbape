@@ -57,7 +57,7 @@
                                 </div>
                                 <div class="text-right shrink-0">
                                     <p class="text-[11px] uppercase tracking-wide text-emerald-700/70 font-semibold">Sisa Pagu RKA</p>
-                                    <p class="text-sm font-mono font-semibold text-emerald-700">Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</p>
+                                    <p class="text-xl font-mono font-bold text-emerald-700">Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</p>
                                 </div>
                             </div>
                         @endif
@@ -161,9 +161,9 @@
                                                     @if($lebih)<span class="text-[11px] text-red-500">maks {{ (float) $d->sisa_kuantitas }}</span>@endif
                                                 </td>
                                                 <td class="px-3 py-2 text-right">
-                                                    <input type="number" step="0.01" min="0" wire:model.live.blur="hargaOrder.{{ $d->id }}" @disabled($habis) class="form-input !w-32 text-right ml-auto">
+                                                    <x-input-rupiah :model="'hargaOrder.'.$d->id" :live="true" :disabled="$habis" class="!w-32 text-right ml-auto" />
                                                 </td>
-                                                <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ $q != 0 ? 'Rp ' . number_format($q * $h, 0, ',', '.') : '–' }}</td>
+                                                <td class="px-3 py-2 text-right whitespace-nowrap">@if($q != 0)<span class="rounded-md bg-blue-50 px-2 py-0.5 font-mono font-semibold text-blue-700 whitespace-nowrap">Rp {{ number_format($q * $h, 0, ',', '.') }}</span>@else<span class="text-slate-400">–</span>@endif</td>
                                             </tr>
                                         @endforeach
                                     </tbody>
@@ -183,8 +183,19 @@
                     <div class="text-sm flex flex-wrap items-center gap-x-4 gap-y-1">
                         @if($jumlahDipilih > 0)
                             <span class="font-semibold text-slate-700">{{ $jumlahDipilih }} barang</span>
-                            <span class="text-slate-600">Total <span class="font-mono font-semibold {{ $totalDipilih > $sisaPaguTerpilih ? 'text-red-500' : 'text-slate-800' }}">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span></span>
-                            <span class="text-slate-500 text-xs">Sisa pagu RKA Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</span>
+                            @php $sisaSesudah = $sisaPaguTerpilih - $totalDipilih; @endphp
+                            <span class="rounded-lg border px-3 py-1 {{ $sisaSesudah < 0 ? 'border-red-200 bg-red-50 text-red-700' : 'border-blue-200 bg-blue-50 text-blue-700' }}">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wide opacity-75">Total pesanan</span>
+                                <span class="font-mono text-base font-bold">Rp {{ number_format($totalDipilih, 0, ',', '.') }}</span>
+                            </span>
+                            <span class="rounded-lg border border-slate-200 bg-slate-100 px-3 py-1 text-slate-700">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wide opacity-75">Sisa pagu RKA</span>
+                                <span class="font-mono text-base font-bold">Rp {{ number_format($sisaPaguTerpilih, 0, ',', '.') }}</span>
+                            </span>
+                            <span class="rounded-lg border px-3 py-1 {{ $sisaSesudah < 0 ? 'border-red-300 bg-red-100 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700' }}">
+                                <span class="block text-[10px] font-semibold uppercase tracking-wide opacity-75">{{ $sisaSesudah < 0 ? 'Melebihi pagu' : 'Sisa sesudah order' }}</span>
+                                <span class="font-mono text-base font-bold">Rp {{ number_format(abs($sisaSesudah), 0, ',', '.') }}</span>
+                            </span>
                             <span class="inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-700 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold">Belum disimpan</span>
                         @else
                             <span class="text-slate-400 text-xs">Belum ada barang dipilih</span>

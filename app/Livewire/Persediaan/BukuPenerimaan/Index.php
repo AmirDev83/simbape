@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\BukuPenerimaan;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Exports\BukuPenerimaanExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Opd;
@@ -22,12 +23,12 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -53,7 +54,7 @@ class Index extends Component
 
     private function muatDaftar(): \Illuminate\Support\Collection
     {
-        $dariPengadaan = PesananBarang::with(['rekanan', 'item.barang'])
+        $dariPengadaan = PesananBarang::sesuaiPptk()->with(['rekanan', 'item.barang'])
             ->where('opd_id', $this->opdId)
             ->where('unit_kerja_id', $this->unitKerjaId)
             // Barang diterima sejak Order disimpan; Surat Pembelian/BAP bisa menyusul.
@@ -79,6 +80,8 @@ class Index extends Component
         $dariHibah = PenerimaanBarang::with(['rekanan', 'item.barang'])
             ->where('opd_id', $this->opdId)
             ->where('unit_kerja_id', $this->unitKerjaId)
+            // Hibah tidak terikat RKA, jadi bukan data PPTK mana pun.
+            ->when(auth()->user()->isPptk(), fn ($q) => $q->whereRaw('1 = 0'))
             ->where('status', 'terverifikasi')
             ->whereYear('tgl_dokumen', $this->tahun)
             ->get()

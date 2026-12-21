@@ -2,9 +2,11 @@
 
 namespace App\Livewire\Persediaan\RencanaAnggaran;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Exports\RencanaAnggaranExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Barang;
+use App\Models\DataPengurusPekerjaan;
 use App\Models\Opd;
 use App\Models\RencanaAnggaran;
 use App\Models\RencanaAnggaranDetail;
@@ -13,6 +15,7 @@ use App\Services\UserActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Maatwebsite\Excel\Facades\Excel;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -37,12 +40,12 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction, WithPagination;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -52,7 +55,20 @@ class Index extends Component
     public $cari = '';
 
     public $detailModalOpen = false;
+    #[Locked]
     public $detailRkaId;
+
+    // ── Daftar Order milik 1 RKA ──
+    public bool $orderModalOpen = false;
+    #[Locked]
+    public $orderRkaId;
+
+    // ── Tetapkan PPTK per sub kegiatan ──
+    public bool $pptkModalOpen = false;
+    public array $pilihanPptk = [];
+    #[Locked]
+    public array $pptkAwal = [];
+    public $isiSemuaPptk = '';
     public $editDetailId;
     public $barangId;
     public $kuantitas;
@@ -60,7 +76,7 @@ class Index extends Component
 
     public function mount()
     {
-        $this->tahunAnggaran = $this->tahunAnggaran ?: date('Y');
+        $this->tahunAnggaran = $this->tahunAnggaran ?: DataPengurusPekerjaan::tahunAktif();
     }
 
     public function updatingOpdId(): void
@@ -119,8 +135,139 @@ class Index extends Component
         });
     }
 
+    private function isPptk(): bool
+    {
+        return (bool) auth()->user()?->isPptk();
+    }
+
+    /** RKA yang boleh dilihat pada tahun terpilih: PPTK = tugasnya (lintas OPD), lainnya = OPD/UPT aktif. */
+    private function kueriDasar(): Builder
+    {
+        $query = RencanaAnggaran::where('tahun_anggaran', $this->tahunAnggaran);
+
+        return $this->isPptk()
+            ? $query->where('pptk_id', (int) auth()->user()->pegawai_id)
+            : $query->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId);
+    }
+
+    /** Operator tidak boleh menggeser OPD/UPT lewat URL. */
+    private function kunciScope(): void
+    {
+        $user = auth()->user();
+        if (! $user->isSuperAdmin() && ! $user->isAdmin()) {
+            $this->opdId = $user->pegawai?->opd_id;
+            $this->unitKerjaId = $user->unitKerjaScopeId();
+        }
+    }
+
+    private function bolehTetapkanPptk(): bool
+    {
+        return ! $this->isPptk() && $this->izinkanRute('persediaan.data-pengurus-pekerjaan.index', 'boleh_ubah');
+    }
+
+    public function bukaPptk(): void
+    {
+        $this->kunciScope();
+        if (! $this->opdId || ! $this->bolehTetapkanPptk()) {
+            session()->flash('error', 'Anda tidak memiliki izin menetapkan PPTK.');
+            return;
+        }
+        if (DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->isEmpty()) {
+            session()->flash('error', 'Belum ada PPTK. Tambahkan dulu di menu Data Pengurus Pekerjaan.');
+            return;
+        }
+
+        // Nilai seragam per sub kegiatan; campuran/kosong = ''.
+        $this->pptkAwal = $this->kueriDasar()->get(['sub_kegiatan_id', 'pptk_id'])
+            ->groupBy('sub_kegiatan_id')
+            ->map(fn ($r) => $r->pluck('pptk_id')->unique()->count() === 1 ? (string) $r->first()->pptk_id : '')
+            ->all();
+        $this->pilihanPptk = $this->pptkAwal;
+        // Hanya 1 PPTK: sudah terpilih di sub kegiatan yang kosong, tinggal Simpan.
+        if ($tunggal = DataPengurusPekerjaan::pptkTunggal($this->opdId, $this->unitKerjaId)) {
+            foreach ($this->kueriDasar()->get(['sub_kegiatan_id', 'pptk_id'])->groupBy('sub_kegiatan_id') as $sub => $baris) {
+                if ($baris->whereNotNull('pptk_id')->isEmpty()) {
+                    $this->pilihanPptk[$sub] = (string) $tunggal;
+                }
+            }
+        }
+        $this->isiSemuaPptk = '';
+        $this->pptkModalOpen = true;
+    }
+
+    public function updatedIsiSemuaPptk($value): void
+    {
+        if (! $value) {
+            return;
+        }
+        foreach ($this->pilihanPptk as $sub => $pilihan) {
+            if (! $pilihan) {
+                $this->pilihanPptk[$sub] = (string) $value;
+            }
+        }
+    }
+
+    /** Kosongkan semua pilihan di form; baru tersimpan setelah klik Simpan. */
+    public function kosongkanPptk(): void
+    {
+        $this->kunciScope();
+        // Sub kegiatan campuran nilai awalnya '' juga: tandai supaya ikut dikosongkan.
+        foreach ($this->kueriDasar()->whereNotNull('pptk_id')->pluck('sub_kegiatan_id') as $sub) {
+            if (($this->pptkAwal[$sub] ?? '') === '') {
+                $this->pptkAwal[$sub] = '*';
+            }
+        }
+        $this->pilihanPptk = array_map(fn () => '', $this->pilihanPptk);
+        $this->isiSemuaPptk = '';
+    }
+
+    public function simpanPptk(): void
+    {
+        $this->kunciScope();
+        if (! $this->opdId || ! $this->bolehTetapkanPptk()) {
+            $this->pptkModalOpen = false;
+            session()->flash('error', 'Anda tidak memiliki izin menetapkan PPTK.');
+            return;
+        }
+
+        $sah = DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->pluck('pegawai_id')->map(fn ($i) => (string) $i)->all();
+        $diubah = 0;
+        foreach ($this->pilihanPptk as $sub => $pegawaiId) {
+            $pegawaiId = (string) $pegawaiId;
+            if ($pegawaiId === ($this->pptkAwal[$sub] ?? '') || ($pegawaiId !== '' && ! in_array($pegawaiId, $sah, true))) {
+                continue;
+            }
+            $this->kueriDasar()->where('sub_kegiatan_id', (int) $sub)->update(['pptk_id' => $pegawaiId ?: null]);
+            $diubah++;
+        }
+
+        if ($diubah) {
+            UserActivityLogger::log('ubah', 'persediaan', 'data-rka', "Menetapkan PPTK pada {$diubah} sub kegiatan tahun {$this->tahunAnggaran}", 'RencanaAnggaran', (string) $this->opdId, null);
+        }
+        session()->flash('success', $diubah ? "PPTK {$diubah} sub kegiatan disimpan." : 'Tidak ada perubahan PPTK.');
+        $this->pptkModalOpen = false;
+    }
+
+    public function bukaOrderRka($id): void
+    {
+        $this->kunciScope();
+        if (! $this->kueriDasar()->whereKey($id)->exists()) {
+            session()->flash('error', 'Data tidak ditemukan.');
+            return;
+        }
+        // Hanya 1 order -> langsung buka rinciannya; lebih dari 1 -> pilih dulu dari daftar.
+        $order = \App\Models\PesananBarang::where('rencana_anggaran_id', $id)->pluck('id');
+        if ($order->count() === 1 && $this->izinkanRute('persediaan.pengadaan.index', 'boleh_lihat')) {
+            $this->dispatch('lihat-order', id: $order->first());
+            return;
+        }
+        $this->orderRkaId = (int) $id;
+        $this->orderModalOpen = true;
+    }
+
     /** Order dibuat dari halaman ini -> muat ulang daftar (status RKA berubah). */
     #[\Livewire\Attributes\On('order-dibuat')]
+    #[\Livewire\Attributes\On('order-berubah')]
     public function segarkanSetelahOrder(): void
     {
     }
@@ -130,7 +277,11 @@ class Index extends Component
         $user = auth()->user();
         $istimewa = $user->isSuperAdmin() || $user->isAdmin();
 
-        if (! $istimewa) {
+        $isPptk = $this->isPptk();
+        if ($isPptk) {
+            $this->opdId = null;
+            $this->unitKerjaId = null;
+        } elseif (! $istimewa) {
             $this->opdId = $user->pegawai?->opd_id;
             $this->unitKerjaId = $user->unitKerjaScopeId();
         }
@@ -145,15 +296,13 @@ class Index extends Component
         $jumlahBarisRka = 0;
         $jumlahKegiatan = 0;
 
-        if ($this->opdId) {
+        if ($this->opdId || $isPptk) {
             // Query dasar (OPD/UPT/Tahun) dipakai 2 kali TERPISAH: (1) agregat
             // total/kartu statistik HARUS dari SELURUH baris tahun itu (bukan
             // cuma halaman yg lagi ditampilkan), (2) query tabel yg kena
             // filter pencarian + pagination. Dipisah biar kartu statistik gak
             // ikut menyusut pas user cuma nyari 1 baris spesifik.
-            $queryDasar = fn () => RencanaAnggaran::where('opd_id', $this->opdId)
-                ->where('unit_kerja_id', $this->unitKerjaId)
-                ->where('tahun_anggaran', $this->tahunAnggaran);
+            $queryDasar = fn () => $this->kueriDasar();
 
             $totalPaguAnggaran = $queryDasar()->sum('pagu_anggaran');
             $totalRincianSemua = $queryDasar()->sum('total_rincian');
@@ -162,7 +311,7 @@ class Index extends Component
 
             $daftar = $this->terapkanPencarian($queryDasar())
                 ->withCount('detail')
-                ->with(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk'])
+                ->with(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk', 'opd'])
                 ->orderByDesc('id')
                 ->paginate(10);
 
@@ -180,8 +329,32 @@ class Index extends Component
                 ->map(fn ($b) => tap($b, fn ($b) => $b->nama = "{$b->kode} - {$b->nama}"))
             : collect();
 
+        $jumlahOrder = $daftar->isEmpty() ? collect() : \App\Models\PesananBarang::whereIn('rencana_anggaran_id', $daftar->pluck('id'))
+            ->selectRaw('rencana_anggaran_id, count(*) as n')->groupBy('rencana_anggaran_id')->pluck('n', 'rencana_anggaran_id');
+        $orderRka = $this->orderModalOpen ? $this->kueriDasar()->with(['subKegiatan', 'kodeAnggaran'])->find($this->orderRkaId) : null;
+        $daftarOrder = $orderRka
+            ? \App\Models\PesananBarang::where('rencana_anggaran_id', $orderRka->id)->with(['rekanan', 'item.barang'])->orderByDesc('id')->get()
+            : collect();
+
         return view('livewire.persediaan.rencana-anggaran.index', [
-            'ppkAda' => $this->opdId && \App\Models\DataPengurusPekerjaan::ppk($this->opdId, $this->unitKerjaId) !== null,
+            'jumlahOrder' => $jumlahOrder,
+            'orderRka' => $orderRka,
+            'daftarOrder' => $daftarOrder,
+            'bolehProses' => $this->izinkanRute('persediaan.pengadaan.index', 'boleh_lihat'),
+            'isPptk' => $isPptk,
+            'ppkAda' => $this->opdId && DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->isNotEmpty(),
+            'bolehTetapkanPptk' => $this->opdId && $this->bolehTetapkanPptk(),
+            'jumlahTanpaPptk' => $this->opdId ? $this->kueriDasar()->whereNull('pptk_id')->distinct()->count('sub_kegiatan_id') : 0,
+            'daftarPptk' => $this->pptkModalOpen ? DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId) : collect(),
+            // PPTK yang tercatat di RKA (mis. tahun lalu) tetapi sudah tidak di daftar.
+            'pptkKeluar' => $this->pptkModalOpen
+                ? \App\Models\Pegawai::whereIn('id', array_filter($this->pptkAwal))
+                    ->whereNotIn('id', DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->pluck('pegawai_id'))
+                    ->pluck('nama', 'id')
+                : collect(),
+            'subKegiatanList' => $this->pptkModalOpen
+                ? \App\Models\SubKegiatanAnggaran::whereIn('id', array_keys($this->pilihanPptk))->orderBy('kode')->get()
+                : collect(),
             'istimewa' => $istimewa,
             'opds' => Opd::where('status_aktif', true)->orderBy('nama')->get(),
             'opd' => $opd,
@@ -215,16 +388,13 @@ class Index extends Component
             return;
         }
 
-        if (! $this->opdId) {
+        $this->kunciScope();
+        if (! $this->opdId && ! $this->isPptk()) {
             session()->flash('error', 'Pilih OPD dulu.');
             return;
         }
 
-        $query = $this->terapkanPencarian(
-            RencanaAnggaran::where('opd_id', $this->opdId)
-                ->where('unit_kerja_id', $this->unitKerjaId)
-                ->where('tahun_anggaran', $this->tahunAnggaran)
-        )->with(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk'])->orderByDesc('id');
+        $query = $this->terapkanPencarian($this->kueriDasar())->with(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk'])->orderByDesc('id');
 
         $namaFile = "RKA_{$this->tahunAnggaran}_" . now()->format('Ymd_His') . '.xlsx';
 
@@ -243,7 +413,8 @@ class Index extends Component
 
     public function bukaDetail($rkaId)
     {
-        $item = RencanaAnggaran::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($rkaId);
+        $this->kunciScope();
+        $item = $this->kueriDasar()->find($rkaId);
         if (! $item) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;

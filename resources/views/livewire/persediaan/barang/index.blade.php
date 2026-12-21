@@ -133,7 +133,7 @@
                             </div>
                             <div>
                                 <label class="form-label">Harga Acuan</label>
-                                <input type="number" step="0.01" min="0" wire:model="harga" class="form-input" placeholder="0">
+                                <x-input-rupiah model="harga" placeholder="0" />
                                 @error('harga') <span class="text-xs text-red-400 mt-1 block">{{ $message }}</span> @enderror
                             </div>
                         </div>

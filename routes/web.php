@@ -99,6 +99,7 @@ Route::middleware(['auth', 'credentials.fresh'])->group(function () {
         // Pengadaan (2026-08-14) -- 1 menu utk rantai 7 tahap Order Barang,
         // lihat memory session "pengadaan-order-barang-design" utk desain lengkap.
         Route::get('pengadaan', \App\Livewire\Persediaan\Pengadaan\Index::class)->name('pengadaan.index');
+        Route::get('pengadaan/{id}/cetak/{dokumen}', \App\Http\Controllers\DokumenPengadaanController::class)->whereNumber('id')->name('pengadaan.cetak');
 
         // Penerimaan Hibah (2026-08-15) -- jalur barang masuk TANPA RKA/Rekanan-
         // pembelian, lihat docs/design.md & docblock PenerimaanBarang.

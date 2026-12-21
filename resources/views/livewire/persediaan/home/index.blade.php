@@ -26,7 +26,6 @@
         :unit-kerja-terpilih="$unitKerjaTerpilih" />
 
     @if(! $opd)
-        <div class="card-simbape p-8 text-center text-slate-500 text-sm mt-4">Pilih OPD dulu di atas.</div>
     @else
         {{-- RKA --}}
         <div class="mt-4">

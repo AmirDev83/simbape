@@ -36,7 +36,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class RencanaAnggaran extends Model
 {
+    use \App\Models\Concerns\SesuaiPptk;
+
     protected $table = 'rencana_anggaran';
+
+    /** Status anggaran (bukan tahap administrasi Order). */
+    const STATUS_LABEL = [
+        'draft' => 'Belum dipesan',
+        'diproses' => 'Dipesan sebagian',
+        'selesai' => 'Habis dipesan',
+    ];
 
     protected $fillable = [
         'no_dokumen', 'no_rka', 'tahun_anggaran', 'opd_id', 'unit_kerja_id',
@@ -78,7 +87,7 @@ class RencanaAnggaran extends Model
 
     public function pptk(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pptk_id');
+        return $this->belongsTo(Pegawai::class, 'pptk_id')->withTrashed();
     }
 
     public function detail(): HasMany

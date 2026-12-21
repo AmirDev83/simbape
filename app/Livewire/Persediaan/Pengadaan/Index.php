@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\Pengadaan;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\DataPengurusPekerjaan;
 use App\Models\ItemPesananBarang;
@@ -13,6 +14,7 @@ use App\Models\RencanaAnggaran;
 use App\Models\RencanaAnggaranDetail;
 use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
+use App\Support\NomorDokumen;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -51,20 +53,23 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction, HitungSisaRka, WithPagination;
 
     /** Order baru disimpan lewat FormOrder -> tampilkan panel detailnya. */
     #[On('order-dibuat')]
     public function orderDibuat(int $id): void
     {
+        if ($this->hanyaModal) {
+            return;
+        }
         $this->selectedId = $id;
         $this->detailModalOpen = true;
     }
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -91,6 +96,7 @@ class Index extends Component
     public $noSuratTugas;
     public $tglSuratTugas;
     public $noBaphp;
+    public $noSuratTugasPenyerahan;
     public $tglBaphp;
     public $noBastb;
     public $tglBastb;
@@ -103,9 +109,116 @@ class Index extends Component
     public $noBku;
     public $tglBku;
 
-    public function mount()
+    /** Dipasang di halaman lain (Data RKA): hanya jendela detail/tahap/cetak/kwitansi. */
+    #[\Livewire\Attributes\Locked]
+    public bool $hanyaModal = false;
+
+    public function booted(): void
     {
-        $this->tahunAnggaran = $this->tahunAnggaran ?: date('Y');
+        if ($this->hanyaModal) {
+            $this->izinRouteName = 'persediaan.pengadaan.index'; // hak akses tetap ikut menu Pengadaan
+        }
+    }
+
+    #[On('lihat-order')]
+    public function lihatOrderDiTempat(int $id): void
+    {
+        if (! $this->izinkanRute('persediaan.pengadaan.index', 'boleh_lihat')) {
+            session()->flash('error', 'Anda tidak memiliki izin membuka Pengadaan.');
+            return;
+        }
+        $pesanan = PesananBarang::sesuaiPptk()->find($id);
+        if (! $pesanan) {
+            session()->flash('error', 'Data tidak ditemukan.');
+            return;
+        }
+        $this->opdId = $pesanan->opd_id;
+        $this->unitKerjaId = $pesanan->unit_kerja_id;
+        $this->kunciScope();
+        $this->lihatDetail($id);
+    }
+
+    public function mount(bool $hanyaModal = false)
+    {
+        $this->hanyaModal = $hanyaModal;
+        $this->tahunAnggaran = $this->tahunAnggaran ?: DataPengurusPekerjaan::tahunAktif();
+
+        $this->pakaiOpdAktif();
+
+        // Datang dari "Lihat Order" di Data RKA: langsung buka detail order itu.
+        if ($order = request()->query('order')) {
+            $this->kunciScope();
+            $this->lihatDetail((int) $order);
+        }
+    }
+
+    private function kunciScope(): void
+    {
+        $user = auth()->user();
+        if (! $user->isSuperAdmin() && ! $user->isAdmin()) {
+            $this->opdId = $user->pegawai?->opd_id;
+            $this->unitKerjaId = $user->unitKerjaScopeId();
+        }
+    }
+
+    // ── Modul cetak dokumen ──
+    public bool $cetakModalOpen = false;
+    #[\Livewire\Attributes\Locked]
+    public $cetakId;
+
+    public function bukaCetak($id): void
+    {
+        $this->kunciScope();
+        $item = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        if (! $item || $item->status === 'dibatalkan') {
+            session()->flash('error', 'Data tidak ditemukan.');
+            return;
+        }
+        $this->cetakId = $item->id;
+        $this->cetakModalOpen = true;
+    }
+
+    // ── Tetapkan Pengurus Barang langsung dari modal tahap terakhir ──
+    public bool $isiPengurus = false;
+    public $pengurusPegawaiId;
+    public int $pegawaiKeySeq = 0;
+
+    public function bukaPegawaiBaru(): void
+    {
+        $this->pegawaiKeySeq++;
+    }
+
+    #[On('pegawai-dipilih')]
+    public function pegawaiDipilih($pegawaiId): void
+    {
+        $this->pengurusPegawaiId = $pegawaiId;
+        $this->pegawaiKeySeq = 0;
+    }
+
+    public function tetapkanPengurus(): void
+    {
+        if (! $this->izinkanRute('persediaan.data-pengurus-pekerjaan.index', 'boleh_ubah')) {
+            session()->flash('error', 'Anda tidak memiliki izin menetapkan Pengurus Barang.');
+            return;
+        }
+        $this->kunciScope();
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->selectedId);
+        $pegawai = $pesanan ? \App\Models\Pegawai::where('opd_id', $pesanan->opd_id)->where('unit_kerja_id', $pesanan->unit_kerja_id)->where('status_aktif', true)->find($this->pengurusPegawaiId) : null;
+        if (! $pegawai) {
+            $this->addError('pengurusPegawaiId', 'Pilih pegawai dari OPD/UPT ini.');
+            return;
+        }
+
+        DataPengurusPekerjaan::updateOrCreate(
+            ['opd_id' => $pesanan->opd_id, 'unit_kerja_id' => $pesanan->unit_kerja_id, 'jabatan' => 'pengurus_barang'],
+            ['pegawai_id' => $pegawai->id, 'nama_jabatan' => null, 'no_sk' => null, 'tgl_sk' => null, 'dibuat_oleh' => auth()->id()],
+        );
+        UserActivityLogger::log('ubah', 'persediaan', 'data-pengurus-pekerjaan', "Menetapkan Pengurus Barang {$pegawai->nama}", 'DataPengurusPekerjaan', $pesanan->opd_id, null);
+        $this->isiPengurus = false;
+        $this->pengurusPegawaiId = null;
+        $this->pegawaiKeySeq = 0;
+        $this->resetValidation();
+        session()->flash('success', "Pengurus Barang ditetapkan: {$pegawai->nama}.");
     }
 
     public function updatingOpdId(): void
@@ -159,6 +272,41 @@ class Index extends Component
         });
     }
 
+    public function exportExcel()
+    {
+        if ($this->tolakJikaTidakBoleh('boleh_ekspor')) {
+            return;
+        }
+        $pengguna = auth()->user();
+        if (! $pengguna->isSuperAdmin() && ! $pengguna->isAdmin()) {
+            $this->opdId = $pengguna->pegawai?->opd_id;
+            $this->unitKerjaId = $pengguna->unitKerjaScopeId();
+        }
+        if (! $this->opdId) {
+            session()->flash('error', 'Pilih OPD dulu.');
+            return;
+        }
+
+        $query = \App\Models\PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)
+            ->whereYear('tgl_pesanan', $this->tahunAnggaran)
+            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter));
+
+        $baris = [];
+        foreach ($this->terapkanPencarian($query)->with(['rekanan', 'pptk', 'rencanaAnggaran', 'item.barang'])->orderBy('id')->get() as $t) {
+            foreach ($t->item as $i) {
+                $baris[] = [
+                    $t->no_order, $t->no_pesanan, $t->tgl_pesanan?->format('d/m/Y'), $t->rencanaAnggaran?->no_rka, $t->rekanan?->nama_perusahaan, $t->pptk?->nama, \App\Models\PesananBarang::STATUS_LABEL[$t->status] ?? $t->status,
+                    $i->barang?->nama, $i->barang?->satuan, (float) $i->kuantitas, (float) $i->harga_satuan, (float) $i->subtotal,
+                ];
+            }
+        }
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\DaftarExport(['No Order', 'No Pesanan', 'Tanggal', 'No RKA', 'Rekanan', 'PPTK', 'Status', 'Barang', 'Satuan', 'Jumlah', 'Harga', 'Subtotal'], $baris),
+            "Order_Barang_{$this->tahunAnggaran}_" . now()->format('Ymd_His') . '.xlsx',
+        );
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -179,8 +327,8 @@ class Index extends Component
         $jumlahSelesai = 0;
         $jumlahDibatalkan = 0;
 
-        if ($this->opdId) {
-            $queryDasar = fn () => PesananBarang::where('opd_id', $this->opdId)
+        if ($this->opdId && ! $this->hanyaModal) {
+            $queryDasar = fn () => PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)
                 ->where('unit_kerja_id', $this->unitKerjaId)
                 ->whereYear('tgl_pesanan', $this->tahunAnggaran);
 
@@ -202,7 +350,7 @@ class Index extends Component
 
         }
 
-        $selected = $this->selectedId ? PesananBarang::with([
+        $selected = $this->selectedId ? PesananBarang::sesuaiPptk()->with([
             'rencanaAnggaran.subKegiatan', 'rencanaAnggaran.kodeAnggaran', 'rencanaAnggaran.sumberDana',
             'rekanan', 'pptk', 'panitiaPph.anggota.pegawai', 'penerima', 'dibuatOleh.pegawai',
             'item.barang', 'item.rencanaAnggaranDetail',
@@ -220,8 +368,17 @@ class Index extends Component
             ? DataPengurusPekerjaan::where('opd_id', $selected->opd_id)->where('unit_kerja_id', $selected->unit_kerja_id)->where('jabatan', 'pengurus_barang')->with('pegawai')->first()
             : null;
 
+        $bolehTetapkanPengurus = $this->izinkanRute('persediaan.data-pengurus-pekerjaan.index', 'boleh_ubah');
+        $pegawaiPengurusList = $selected && $this->tahapModalOpen && $this->tahapAktif === 'selesai' && $bolehTetapkanPengurus
+            ? \App\Models\Pegawai::where('opd_id', $selected->opd_id)->where('unit_kerja_id', $selected->unit_kerja_id)->where('status_aktif', true)->orderBy('nama')->get()
+            : collect();
+
         return view('livewire.persediaan.pengadaan.index', [
-            'ppkAda' => $this->opdId && \App\Models\DataPengurusPekerjaan::ppk($this->opdId, $this->unitKerjaId) !== null,
+            'pesananCetak' => $this->cetakModalOpen ? PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->cetakId) : null,
+            'bolehTetapkanPengurus' => $bolehTetapkanPengurus,
+            'bolehTambahPegawai' => $this->izinkanRute('persediaan.data-pegawai.index', 'boleh_tambah'),
+            'pegawaiPengurusList' => $pegawaiPengurusList,
+            'ppkAda' => $this->opdId && \App\Models\DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->isNotEmpty(),
             'istimewa' => $istimewa,
             'opds' => Opd::where('status_aktif', true)->orderBy('nama')->get(),
             'opd' => $opd,
@@ -244,7 +401,7 @@ class Index extends Component
 
     public function lihatDetail($id)
     {
-        $item = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        $item = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $item) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;
@@ -260,25 +417,11 @@ class Index extends Component
         $this->selectedId = null;
     }
 
-    /**
-     * Stub -- picker dokumen (Surat Pesanan/SPMMK/Surat Pembelian/dst +
-     * Kwitansi) sesuai referensi user, slot arsitekturnya sudah disiapkan
-     * (tombol ini) tapi detail teknis cetak (PDF DomPDF vs template Word)
-     * SENGAJA belum diputuskan -- dibahas terpisah nanti, sama pola stub
-     * `exportExcel()` RKA sebelum benar2 dibangun.
-     */
-    public function bukaCetak($id)
-    {
-        // 'info' TIDAK didukung FlashToastHook (cuma success/error/warning,
-        // lihat CLAUDE.md) -- pakai 'warning' supaya toast beneran muncul.
-        session()->flash('warning', 'Fitur cetak dokumen segera hadir.');
-    }
-
     // ─── Proses Selanjutnya (kontekstual, 1 modal utk tahap 2-7) ─────────
 
     public function bukaTahapForm($id)
     {
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $pesanan) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;
@@ -304,13 +447,25 @@ class Index extends Component
         $this->resetTahapFields();
 
         $today = date('Y-m-d');
+        $this->noBapeb = $tahap === 'selesai' ? $pesanan->no_bapeb : null;
         match ($tahap) {
             'rekanan' => $this->tglSpmk = $today,
             'pembelian' => $this->tglPembelian = $today,
             'surat_tugas' => $this->tglSuratTugas = $today,
             'bap_hasil' => $this->tglBaphp = $today,
             'bap_serah_terima' => $this->tglBastb = $today,
-            'selesai' => $this->tglBapeb = $today,
+            'selesai' => $this->tglBapeb = $pesanan->tgl_bapeb?->format('Y-m-d') ?? $today,
+            default => null,
+        };
+
+        // Nomor disarankan otomatis, tetap bisa diganti user.
+        match ($tahap) {
+            'rekanan' => $this->noSpmk = NomorDokumen::tahap($pesanan, $tahap),
+            'pembelian' => $this->noPembelian = NomorDokumen::tahap($pesanan, $tahap),
+            'surat_tugas' => $this->noSuratTugas = NomorDokumen::tahap($pesanan, $tahap),
+            'bap_hasil' => [$this->noBaphp, $this->noSuratTugasPenyerahan] = [NomorDokumen::tahap($pesanan, $tahap), NomorDokumen::suratTugas($pesanan)],
+            'bap_serah_terima' => $this->noBastb = NomorDokumen::tahap($pesanan, $tahap),
+            'selesai' => $this->noBapeb = $pesanan->no_bapeb ?: NomorDokumen::tahap($pesanan, $tahap),
             default => null,
         };
 
@@ -328,7 +483,7 @@ class Index extends Component
 
     public function bukaEditTahap($id, $tahapKey)
     {
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $pesanan || ! $this->tahapBolehDikoreksi($pesanan, $tahapKey)) {
             session()->flash('error', 'Tahap ini belum selesai atau tidak bisa diubah.');
             return;
@@ -354,6 +509,7 @@ class Index extends Component
                 break;
             case 'bap_hasil':
                 $this->noBaphp = $pesanan->no_baphp;
+                $this->noSuratTugasPenyerahan = $pesanan->no_surat_tugas_penyerahan ?: NomorDokumen::suratTugas($pesanan);
                 $this->tglBaphp = $pesanan->tgl_baphp?->format('Y-m-d');
                 break;
             case 'bap_serah_terima':
@@ -378,6 +534,7 @@ class Index extends Component
         return $indeksTahap !== false && $indeksSekarang !== false && $indeksTahap <= $indeksSekarang;
     }
 
+    /** Halaman induk (Data RKA) ikut memuat ulang statusnya. */
     public function simpanTahap()
     {
         if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
@@ -385,7 +542,11 @@ class Index extends Component
             return;
         }
 
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->selectedId);
+        if ($this->hanyaModal) {
+            $this->dispatch('order-berubah'); // daftar di Data RKA ikut disegarkan
+        }
+
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->selectedId);
         if (! $pesanan) {
             session()->flash('error', 'Data tidak ditemukan.');
             $this->closeTahapModal();
@@ -417,7 +578,7 @@ class Index extends Component
 
     private function simpanTahapRekanan(PesananBarang $pesanan): void
     {
-        $this->validate(['noSpmk' => 'required|string|max:150', 'tglSpmk' => 'required|date']);
+        $this->validate(['noSpmk' => ['required', 'string', 'max:150', $this->nomorUnik('no_spmk', $pesanan)], 'tglSpmk' => 'required|date']);
         $data = ['no_spmk' => $this->noSpmk, 'tgl_spmk' => $this->tglSpmk];
         if (! $this->editMode) {
             $data['status'] = 'rekanan';
@@ -428,7 +589,7 @@ class Index extends Component
 
     private function simpanTahapPembelian(PesananBarang $pesanan): void
     {
-        $this->validate(['noPembelian' => 'required|string|max:150', 'tglPembelian' => 'required|date']);
+        $this->validate(['noPembelian' => ['required', 'string', 'max:150', $this->nomorUnik('no_pembelian', $pesanan)], 'tglPembelian' => 'required|date']);
         $data = ['no_pembelian' => $this->noPembelian, 'tgl_pembelian' => $this->tglPembelian];
         if (! $this->editMode) {
             $data['status'] = 'pembelian';
@@ -439,7 +600,7 @@ class Index extends Component
 
     private function simpanTahapSuratTugas(PesananBarang $pesanan): void
     {
-        $this->validate(['noSuratTugas' => 'required|string|max:150', 'tglSuratTugas' => 'required|date']);
+        $this->validate(['noSuratTugas' => ['required', 'string', 'max:150', $this->nomorUnik('no_surat_tugas', $pesanan)], 'tglSuratTugas' => 'required|date']);
 
         $panitia = PanitiaPph::where('opd_id', $pesanan->opd_id)->where('unit_kerja_id', $pesanan->unit_kerja_id)->where('status_aktif', true)->first();
         if (! $panitia) {
@@ -461,8 +622,12 @@ class Index extends Component
 
     private function simpanTahapBapHasil(PesananBarang $pesanan): void
     {
-        $this->validate(['noBaphp' => 'required|string|max:150', 'tglBaphp' => 'required|date']);
-        $data = ['no_baphp' => $this->noBaphp, 'tgl_baphp' => $this->tglBaphp];
+        $this->validate([
+            'noBaphp' => ['required', 'string', 'max:150', $this->nomorUnik('no_baphp', $pesanan)],
+            'tglBaphp' => 'required|date',
+            'noSuratTugasPenyerahan' => ['nullable', 'string', 'max:150', $this->nomorUnik('no_surat_tugas_penyerahan', $pesanan)],
+        ]);
+        $data = ['no_baphp' => $this->noBaphp, 'tgl_baphp' => $this->tglBaphp, 'no_surat_tugas_penyerahan' => $this->noSuratTugasPenyerahan ?: null];
         if (! $this->editMode) {
             $data['status'] = 'bap_hasil';
         }
@@ -472,7 +637,7 @@ class Index extends Component
 
     private function simpanTahapBapSerahTerima(PesananBarang $pesanan): void
     {
-        $this->validate(['noBastb' => 'required|string|max:150', 'tglBastb' => 'required|date']);
+        $this->validate(['noBastb' => ['required', 'string', 'max:150', $this->nomorUnik('no_bastb', $pesanan)], 'tglBastb' => 'required|date']);
         $data = ['no_bastb' => $this->noBastb, 'tgl_bastb' => $this->tglBastb];
         if (! $this->editMode) {
             $data['status'] = 'bap_serah_terima';
@@ -489,13 +654,12 @@ class Index extends Component
     private function simpanTahapBapPenyerahan(PesananBarang $pesanan): void
     {
         $this->validate([
-            'noBapeb' => 'required|string|max:150',
+            'noBapeb' => ['required', 'string', 'max:150', $this->nomorUnik('no_bapeb', $pesanan)],
             'tglBapeb' => 'required|date',
         ]);
 
-        // Penerima diambil OTOMATIS dari Pengurus Barang OPD/UPT ini -- BUKAN
-        // dipilih manual lagi, pola sama Penerimaan Hibah (dikoreksi user
-        // 2026-08-15).
+        // Pengurus Barang yang MENYERAHKAN; penerimanya PPTK order ini (keputusan
+        // user 2026-12-21, sesuai contoh BAP Penyerahan).
         $pengurusBarang = DataPengurusPekerjaan::where('opd_id', $pesanan->opd_id)
             ->where('unit_kerja_id', $pesanan->unit_kerja_id)
             ->where('jabatan', 'pengurus_barang')
@@ -506,15 +670,21 @@ class Index extends Component
             return;
         }
 
-        DB::transaction(function () use ($pesanan, $pengurusBarang) {
+        if (! $pesanan->pptk_id) {
+            $this->addError('penerimaPegawaiId', 'Order ini belum punya PPTK sebagai penerima barang.');
+            return;
+        }
+
+        DB::transaction(function () use ($pesanan) {
             $pesanan->update([
-                'penerima_pegawai_id' => $pengurusBarang->pegawai_id,
+                'penerima_pegawai_id' => $pesanan->pptk_id,
                 'no_bapeb' => $this->noBapeb,
                 'tgl_bapeb' => $this->tglBapeb,
                 'status' => 'selesai',
             ]);
             $pesanan->masukkanStok(auth()->id()); // no-op kalau sudah masuk saat Order disimpan
             $this->sinkronStatusRka($pesanan->rencanaAnggaran);
+            \App\Support\PenandaTangan::simpan($pesanan);
         });
 
         $this->catatLogTahap($pesanan, 'BAP Penyerahan Barang (Selesai)', $this->noBapeb);
@@ -527,6 +697,17 @@ class Index extends Component
      * tabel ulang tiap kali (feedback user 2026-08-15: alur lama bikin
      * "pusing" krn harus buka-tutup dari daftar tiap 1 tahap).
      */
+    /** Aturan validasi: nomor dokumen tidak boleh dobel di OPD/UPT & tahun yang sama. */
+    private function nomorUnik(string $kolom, PesananBarang $pesanan): \Closure
+    {
+        return function (string $atribut, $nilai, \Closure $gagal) use ($kolom, $pesanan) {
+            $tahun = $pesanan->tgl_pesanan?->format('Y') ?? date('Y');
+            if (NomorDokumen::terpakai($kolom, (string) $nilai, $pesanan->opd_id, $pesanan->unit_kerja_id, $tahun, $pesanan->id)) {
+                $gagal('Nomor ini sudah dipakai pesanan lain tahun ini.');
+            }
+        };
+    }
+
     private function catatLogTahap(PesananBarang $pesanan, string $label, ?string $nomor): void
     {
         $aksi = $this->editMode ? 'mengoreksi' : 'menyelesaikan';
@@ -570,10 +751,14 @@ class Index extends Component
         $this->noSuratTugas = null;
         $this->tglSuratTugas = null;
         $this->noBaphp = null;
+        $this->noSuratTugasPenyerahan = null;
         $this->tglBaphp = null;
         $this->noBastb = null;
         $this->tglBastb = null;
         $this->penerimaPegawaiId = null;
+        $this->isiPengurus = false;
+        $this->pengurusPegawaiId = null;
+        $this->pegawaiKeySeq = 0;
         $this->noBapeb = null;
         $this->tglBapeb = null;
     }
@@ -588,13 +773,46 @@ class Index extends Component
      * kalau tidak ada Order aktif lain yg masih menahan sisa pagunya
      * (`sinkronStatusRka()`).
      */
+    /**
+     * Buka kunci Order yang sudah selesai karena ada kesalahan: kembali ke tahap
+     * sebelum BAP Penyerahan. Isian lama dan stok tidak diubah.
+     */
+    public function bukaKunci($id): void
+    {
+        if ($this->hanyaModal) {
+            $this->dispatch('order-berubah');
+        }
+        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+            return;
+        }
+        $this->kunciScope();
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        if (! $pesanan || $pesanan->status !== 'selesai') {
+            session()->flash('error', 'Hanya Order yang sudah selesai yang bisa dibuka kuncinya.');
+            return;
+        }
+
+        // Dibuka di tahun yang sama: penanda tangan ikut data terbaru lagi. Lewat
+        // tahun, salinan lama dipertahankan supaya nama tidak berganti diam-diam.
+        $pesanan->update(['status' => 'bap_serah_terima']
+            + ($pesanan->tgl_bapeb?->year === now()->year ? ['penanda_tangan' => null] : []));
+        UserActivityLogger::log(
+            'ubah', 'persediaan', 'pengadaan', "Order {$pesanan->no_order}: kunci dibuka",
+            'PesananBarang', $pesanan->id, $pesanan->no_order, ['Status' => 'selesai'], ['Status' => 'bap_serah_terima'],
+        );
+        session()->flash('success', 'Kunci dibuka. Klik "Proses" untuk menyelesaikan lagi.');
+    }
+
     public function batalkan($id)
     {
+        if ($this->hanyaModal) {
+            $this->dispatch('order-berubah');
+        }
         if ($this->tolakJikaTidakBoleh('boleh_hapus')) {
             return;
         }
 
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $pesanan) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;
@@ -647,7 +865,7 @@ class Index extends Component
 
     public function bukaKwitansi($id)
     {
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($id);
         if (! $pesanan) {
             session()->flash('error', 'Data tidak ditemukan.');
             return;
@@ -655,37 +873,44 @@ class Index extends Component
 
         $this->selectedId = $pesanan->id;
         $this->noBku = $pesanan->no_bku;
-        $this->tglBku = $pesanan->tgl_bku?->format('Y-m-d') ?? date('Y-m-d');
+        $this->tglBku = $pesanan->tgl_bku?->format('Y-m-d');
         $this->kwitansiModalOpen = true;
     }
 
+    /** true = boleh lanjut cetak (dipakai tombol Cetak di jendela Kwitansi). */
     public function simpanKwitansi()
     {
         if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
             $this->closeKwitansiModal();
-            return;
+            return false;
         }
 
-        $this->validate(['noBku' => 'required|string|max:100', 'tglBku' => 'required|date']);
+        // Diisi bagian keuangan, sering belakangan -> boleh kosong.
+        $this->validate(['noBku' => 'nullable|string|max:100', 'tglBku' => 'nullable|date']);
 
-        $pesanan = PesananBarang::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->selectedId);
+        $pesanan = PesananBarang::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->selectedId);
         if (! $pesanan) {
             session()->flash('error', 'Data tidak ditemukan.');
             $this->closeKwitansiModal();
-            return;
+            return false;
         }
 
-        $pesanan->update(['no_bku' => $this->noBku, 'tgl_bku' => $this->tglBku]);
+        $noBku = $this->noBku ?: null;
+        $tglBku = $this->tglBku ?: null;
+        if ($noBku !== $pesanan->no_bku || $tglBku !== $pesanan->tgl_bku?->format('Y-m-d')) {
+            $pesanan->update(['no_bku' => $noBku, 'tgl_bku' => $tglBku]);
 
-        UserActivityLogger::log(
-            'ubah', 'persediaan', 'pengadaan',
-            "Order {$pesanan->no_order}: mencatat Kwitansi No BKU {$this->noBku}",
-            'PesananBarang', $pesanan->id, $pesanan->no_order,
-            null, ['No BKU' => $this->noBku, 'Tgl BKU' => $this->tglBku],
-        );
+            UserActivityLogger::log(
+                'ubah', 'persediaan', 'pengadaan',
+                "Order {$pesanan->no_order}: mencatat Kwitansi No BKU {$noBku}",
+                'PesananBarang', $pesanan->id, $pesanan->no_order,
+                null, ['No BKU' => $noBku, 'Tgl BKU' => $tglBku],
+            );
+        }
 
-        session()->flash('success', 'Kwitansi berhasil disimpan.');
         $this->closeKwitansiModal();
+
+        return true;
     }
 
     public function closeKwitansiModal()

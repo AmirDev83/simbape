@@ -64,7 +64,7 @@ class PenerimaanBarang extends Model
 
     public function penerima(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'penerima_id');
+        return $this->belongsTo(Pegawai::class, 'penerima_id')->withTrashed();
     }
 
     public function diverifikasiOleh(): BelongsTo

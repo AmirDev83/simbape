@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\PenerimaanHibah;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Livewire\Concerns\TambahRekananCepat;
 use App\Models\Barang;
@@ -41,12 +42,12 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction, TambahRekananCepat, WithFileUploads, WithPagination;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]
@@ -130,6 +131,41 @@ class Index extends Component
         });
     }
 
+    public function exportExcel()
+    {
+        if ($this->tolakJikaTidakBoleh('boleh_ekspor')) {
+            return;
+        }
+        $pengguna = auth()->user();
+        if (! $pengguna->isSuperAdmin() && ! $pengguna->isAdmin()) {
+            $this->opdId = $pengguna->pegawai?->opd_id;
+            $this->unitKerjaId = $pengguna->unitKerjaScopeId();
+        }
+        if (! $this->opdId) {
+            session()->flash('error', 'Pilih OPD dulu.');
+            return;
+        }
+
+        $query = \App\Models\PenerimaanBarang::query()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)
+            ->whereYear('tgl_dokumen', $this->tahunAnggaran)
+            ->when($this->statusFilter, fn ($q) => $q->where('status', $this->statusFilter));
+
+        $baris = [];
+        foreach ($this->terapkanPencarian($query)->with(['rekanan', 'penerima', 'item.barang'])->orderBy('id')->get() as $t) {
+            foreach ($t->item as $i) {
+                $baris[] = [
+                    $t->no_transaksi, $t->no_dokumen, $t->tgl_dokumen?->format('d/m/Y'), $t->no_bap, $t->tgl_bap?->format('d/m/Y'), $t->rekanan?->nama_perusahaan, $t->penerima?->nama,
+                    $i->barang?->nama, $i->barang?->satuan, (float) $i->kuantitas, (float) $i->harga_satuan, (float) $i->subtotal,
+                ];
+            }
+        }
+
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\DaftarExport(['No Transaksi', 'No Dokumen', 'Tanggal', 'No BAP', 'Tanggal BAP', 'Pemberi', 'Penerima', 'Barang', 'Satuan', 'Jumlah', 'Harga', 'Subtotal'], $baris),
+            "Penerimaan_Hibah_{$this->tahunAnggaran}_" . now()->format('Ymd_His') . '.xlsx',
+        );
+    }
+
     public function render()
     {
         $user = auth()->user();
@@ -208,12 +244,63 @@ class Index extends Component
             'barangList' => $barangList,
             'rekananList' => $rekananList,
             'pengurusBarangAktif' => $pengurusBarangAktif,
+            'bolehTetapkanPengurus' => $this->izinkanRute('persediaan.data-pengurus-pekerjaan.index', 'boleh_ubah'),
+            'bolehTambahPegawai' => $this->izinkanRute('persediaan.data-pegawai.index', 'boleh_tambah'),
+            'pegawaiPengurusList' => $this->isiPengurus && $this->opdId
+                ? \App\Models\Pegawai::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->where('status_aktif', true)->orderBy('nama')->get()
+                : collect(),
             'totalDipilih' => $totalDipilih,
             'itemEdit' => $itemEdit,
         ])->layout('layouts.app');
     }
 
     // ─── Tambah/Edit ────────────────────────────────────────────────────
+
+    // ── Tetapkan Pengurus Barang langsung dari form hibah ──
+    public bool $isiPengurus = false;
+    public $pengurusPegawaiId;
+    public int $pegawaiKeySeq = 0;
+
+    public function bukaPegawaiBaru(): void
+    {
+        $this->pegawaiKeySeq++;
+    }
+
+    #[\Livewire\Attributes\On('pegawai-dipilih')]
+    public function pegawaiDipilih($pegawaiId): void
+    {
+        $this->pengurusPegawaiId = $pegawaiId;
+        $this->pegawaiKeySeq = 0;
+    }
+
+    public function tetapkanPengurus(): void
+    {
+        if (! $this->izinkanRute('persediaan.data-pengurus-pekerjaan.index', 'boleh_ubah')) {
+            session()->flash('error', 'Anda tidak memiliki izin menetapkan Pengurus Barang.');
+            return;
+        }
+        $pengguna = auth()->user();
+        if (! $pengguna->isSuperAdmin() && ! $pengguna->isAdmin()) {
+            $this->opdId = $pengguna->pegawai?->opd_id;
+            $this->unitKerjaId = $pengguna->unitKerjaScopeId();
+        }
+        $pegawai = $this->opdId
+            ? \App\Models\Pegawai::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->where('status_aktif', true)->find($this->pengurusPegawaiId)
+            : null;
+        if (! $pegawai) {
+            $this->addError('pengurusPegawaiId', 'Pilih pegawai dari OPD/UPT ini.');
+            return;
+        }
+
+        DataPengurusPekerjaan::updateOrCreate(
+            ['opd_id' => $this->opdId, 'unit_kerja_id' => $this->unitKerjaId, 'jabatan' => 'pengurus_barang'],
+            ['pegawai_id' => $pegawai->id, 'nama_jabatan' => null, 'no_sk' => null, 'tgl_sk' => null, 'dibuat_oleh' => auth()->id()],
+        );
+        UserActivityLogger::log('ubah', 'persediaan', 'data-pengurus-pekerjaan', "Menetapkan Pengurus Barang {$pegawai->nama}", 'DataPengurusPekerjaan', $this->opdId, null);
+        $this->reset('isiPengurus', 'pengurusPegawaiId', 'pegawaiKeySeq');
+        $this->resetValidation();
+        session()->flash('success', "Pengurus Barang ditetapkan: {$pegawai->nama}.");
+    }
 
     public function bukaTambah()
     {
@@ -257,6 +344,12 @@ class Index extends Component
         ])->all();
 
         $this->isModalOpen = true;
+    }
+
+    /** Pesan "wajib diisi" hilang begitu isiannya diperbaiki. */
+    public function updated(string $properti): void
+    {
+        $this->resetValidation($properti);
     }
 
     public function updatedBarangId($value)

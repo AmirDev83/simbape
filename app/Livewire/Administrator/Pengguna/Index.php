@@ -22,7 +22,6 @@ class Index extends Component
 
     public $search = '';
     public $isModalOpen = false;
-    public $isResetModalOpen = false;
 
     // Form fields
     public $pengguna_id;
@@ -35,12 +34,6 @@ class Index extends Component
     public $status_aktif = true;
     public $password;
     public $password_confirmation;
-
-    // For reset password
-    public $resetPenggunaId;
-    public $resetPenggunaName;
-    public $newPassword;
-    public $newPasswordConfirmation;
 
     public function updatingSearch()
     {
@@ -275,49 +268,30 @@ class Index extends Component
         }
     }
 
-    public function confirmReset($id, $name)
-    {
-        $this->resetPenggunaId   = $id;
-        $this->resetPenggunaName = $name;
-        $this->newPassword       = '';
-        $this->newPasswordConfirmation = '';
-        $this->isResetModalOpen  = true;
-    }
-
-    public function resetPassword()
+    /** Password jadi NIP (tanpa pegawai: username) dan wajib diganti saat login berikutnya. */
+    public function resetPassword($id): void
     {
         if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
-            $this->closeResetModal();
             return;
         }
 
-        if (! $this->findInScope($this->resetPenggunaId)) {
+        $pengguna = $this->findInScope($id);
+        if (! $pengguna) {
             session()->flash('error', 'Anda tidak memiliki akses ke pengguna ini.');
-            $this->closeResetModal();
             return;
         }
 
-        $this->validate([
-            'newPassword' => 'required|string|min:8|confirmed',
-        ], [], ['newPassword' => 'Password Baru', 'newPassword_confirmation' => 'Konfirmasi Password']);
+        $nip = $pengguna->pegawai_id ? DB::table('pegawai')->where('id', $pengguna->pegawai_id)->value('nip') : null;
+        $sementara = $nip ?: $pengguna->username;
 
-        DB::table('pengguna')->where('id', $this->resetPenggunaId)->update([
-            'password'   => Hash::make($this->newPassword),
-            'updated_at' => now(),
+        DB::table('pengguna')->where('id', $pengguna->id)->update([
+            'password'               => Hash::make($sementara),
+            'wajib_ganti_kredensial' => true,
+            'updated_at'             => now(),
         ]);
 
-        UserActivityLogger::log('ubah', 'administrator', 'pengguna', "Mereset password pengguna: {$this->resetPenggunaName}", 'Pengguna', $this->resetPenggunaId, $this->resetPenggunaName);
-        session()->flash('success', 'Password pengguna berhasil direset.');
-        $this->closeResetModal();
-    }
-
-    public function closeResetModal()
-    {
-        $this->isResetModalOpen = false;
-        $this->resetPenggunaId = null;
-        $this->resetPenggunaName = '';
-        $this->newPassword = '';
-        $this->newPasswordConfirmation = '';
+        UserActivityLogger::log('ubah', 'administrator', 'pengguna', "Mereset password pengguna: {$pengguna->username}", 'Pengguna', $pengguna->id, $pengguna->username);
+        session()->flash('success', 'Password direset ke ' . ($nip ? 'NIP' : 'username') . '. Wajib diganti saat login.');
     }
 
     public function delete($id)

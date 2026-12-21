@@ -112,7 +112,7 @@ class MenuSeeder extends Seeder
             'modul_id'     => $modulId,
             'induk_id'     => null,
             'kode'         => 'adm.pengaturan',
-            'nama'         => 'Pengaturan Aplikasi',
+            'nama'         => 'Kop Surat Instansi',
             'nama_rute'    => 'admin.pengaturan.index',
             'ikon'         => 'adjustments-horizontal',
             'no_urut'      => 8,

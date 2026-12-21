@@ -35,14 +35,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class PesananBarang extends Model
 {
+    use \App\Models\Concerns\SesuaiPptk;
+
     protected $table = 'pesanan_barang';
 
     protected $fillable = [
+        'penanda_tangan',
         'opd_id', 'unit_kerja_id', 'rencana_anggaran_id', 'pptk_id',
         'rekanan_id', 'no_pesanan', 'no_order', 'tgl_pesanan', 'jenis', 'status', 'stok_masuk_pada',
         'no_spmk', 'tgl_spmk',
         'no_pembelian', 'tgl_pembelian',
-        'panitia_pph_id', 'no_surat_tugas', 'tgl_surat_tugas',
+        'panitia_pph_id', 'no_surat_tugas', 'no_surat_tugas_penyerahan', 'tgl_surat_tugas',
         'no_baphp', 'tgl_baphp',
         'no_bastb', 'tgl_bastb',
         'penerima_pegawai_id', 'no_bapeb', 'tgl_bapeb',
@@ -75,6 +78,7 @@ class PesananBarang extends Model
     protected function casts(): array
     {
         return [
+            'penanda_tangan' => 'array',
             'tgl_pesanan' => 'date',
             'tgl_spmk' => 'date',
             'tgl_pembelian' => 'date',
@@ -167,7 +171,7 @@ class PesananBarang extends Model
 
     public function pptk(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pptk_id');
+        return $this->belongsTo(Pegawai::class, 'pptk_id')->withTrashed();
     }
 
     public function rekanan(): BelongsTo
@@ -182,7 +186,7 @@ class PesananBarang extends Model
 
     public function penerima(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'penerima_pegawai_id');
+        return $this->belongsTo(Pegawai::class, 'penerima_pegawai_id')->withTrashed();
     }
 
     public function dibatalkanOleh(): BelongsTo

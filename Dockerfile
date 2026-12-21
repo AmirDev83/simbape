@@ -8,14 +8,17 @@
 #       docker compose exec app composer install --no-dev -o
 #       docker compose exec app npm ci && npm run build
 #   - Rebuild image hanya kalau ekstensi PHP / paket OS berubah.
-# Tidak ada LibreOffice (PDF pakai dompdf, Excel pakai maatwebsite/excel).
+# LibreOffice Writer hanya untuk kop surat Word (PDF tetap dompdf, Excel maatwebsite/excel).
 # ------------------------------------------------------------------
 
 FROM php:8.3-fpm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        libreoffice-writer \
         fonts-dejavu \
         fonts-liberation \
+        fonts-crosextra-carlito \
+        fonts-crosextra-caladea \
         git \
         unzip \
         curl \

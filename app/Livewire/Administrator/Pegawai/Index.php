@@ -54,6 +54,7 @@ class Index extends Component
             ->leftJoin('opd', 'pegawai.opd_id', '=', 'opd.id')
             ->leftJoin('unit_kerja', 'pegawai.unit_kerja_id', '=', 'unit_kerja.id')
             ->select('pegawai.*', 'opd.nama as nama_opd', 'unit_kerja.nama as nama_unit_kerja')
+            ->whereNull('pegawai.deleted_at')
             ->where(function ($q) {
                 $q->where('pegawai.nama', 'like', '%' . $this->search . '%')
                   ->orWhere('pegawai.nip', 'like', '%' . $this->search . '%')
@@ -71,7 +72,7 @@ class Index extends Component
 
     private function findInScope($id)
     {
-        $query = DB::table('pegawai')->where('id', $id);
+        $query = DB::table('pegawai')->where('id', $id)->whereNull('deleted_at');
 
         auth()->user()->applyScope($query, 'opd_id', 'unit_kerja_id');
 
@@ -89,6 +90,26 @@ class Index extends Component
             $this->status_aktif = (bool) $pegawai->status_aktif;
             $this->isModalOpen = true;
         }
+    }
+
+    /** Aktif/Nonaktif langsung dari kolom Status, tanpa membuka form. */
+    public function ubahStatus($id): void
+    {
+        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+            return;
+        }
+
+        $pegawai = $this->findInScope($id);
+        if (! $pegawai) {
+            session()->flash('error', 'Anda tidak memiliki akses ke pegawai ini.');
+            return;
+        }
+
+        $aktif = ! $pegawai->status_aktif;
+        DB::table('pegawai')->where('id', $id)->update(['status_aktif' => $aktif, 'updated_at' => now()]);
+        $status = $aktif ? 'Aktif' : 'Nonaktif';
+        UserActivityLogger::log('ubah', 'administrator', 'pegawai', "Mengubah status pegawai {$pegawai->nama} menjadi {$status}", 'Pegawai', $id, $pegawai->nama);
+        session()->flash('success', "{$pegawai->nama} sekarang {$status}.");
     }
 
     public function store()
@@ -114,7 +135,6 @@ class Index extends Component
             'nama' => $this->nama,
             'jabatan' => $this->jabatan,
             'jenis_kelamin' => $this->jenis_kelamin ?: null,
-            'status_aktif' => $this->status_aktif,
             'updated_at' => now(),
         ]);
 
@@ -135,32 +155,13 @@ class Index extends Component
             return;
         }
 
-        if (DB::table('pengguna')->where('pegawai_id', $id)->exists()) {
-            session()->flash('error', 'Pegawai tidak dapat dihapus karena sudah terhubung ke akun pengguna.');
+        // Riwayat dokumen boleh; yang ditolak hanya tugas yang masih berjalan.
+        if ($tugas = \App\Models\Pegawai::tugasAktif((int) $id)) {
+            session()->flash('error', "{$pegawai->nama} masih bertugas di: " . implode(', ', $tugas) . '. Ganti atau lepaskan dulu tugasnya, baru hapus.');
             return;
         }
 
-        // ⚠️ FK ke pegawai di 3 tabel ini pakai ON DELETE RESTRICT (dicek
-        // langsung ke DB, bukan cuma diasumsikan) -- kalau gak dicek eksplisit
-        // di sini dulu, operator bakal lihat error mentah (exception SQL)
-        // pas coba hapus pegawai yg masih dipakai, bukan pesan yg jelas
-        // (ditemukan 2026-08-10, susulan diskusi PPTK RKA).
-        if (DB::table('rencana_anggaran')->where('pptk_id', $id)->exists()) {
-            session()->flash('error', 'Pegawai tidak dapat dihapus karena tercatat sebagai PPTK di salah satu RKA.');
-            return;
-        }
-
-        if (DB::table('data_pejabat')->where('pimpinan_pegawai_id', $id)->orWhere('bendahara_pegawai_id', $id)->exists()) {
-            session()->flash('error', 'Pegawai tidak dapat dihapus karena tercatat sebagai Pimpinan/Bendahara di Data Pejabat.');
-            return;
-        }
-
-        if (DB::table('data_pengurus_pekerjaan')->where('pegawai_id', $id)->exists()) {
-            session()->flash('error', 'Pegawai tidak dapat dihapus karena tercatat di Data Pengurus Pekerjaan (mis. PPK).');
-            return;
-        }
-
-        DB::table('pegawai')->where('id', $id)->delete();
+        \App\Models\Pegawai::findOrFail($id)->delete(); // soft delete: nama tetap ada di dokumen lama
         UserActivityLogger::log('hapus', 'administrator', 'pegawai', "Menghapus data pegawai: {$pegawai->nama}", 'Pegawai', $id, $pegawai->nama);
         session()->flash('success', 'Data pegawai berhasil dihapus.');
     }

@@ -52,6 +52,11 @@ class RencanaAnggaranDokumenController extends Controller
         }
 
         $pengguna = auth()->user();
+        if ($pengguna->isPptk()) {
+            abort_unless((int) $item->pptk_id === (int) $pengguna->pegawai_id, 403, 'RKA ini tidak ditugaskan kepada Anda.');
+
+            return $item;
+        }
         $bolehLihatSemua = $pengguna->isSuperAdmin() || $pengguna->isAdmin();
         if (! $bolehLihatSemua && (int) $item->opd_id !== (int) $pengguna->pegawai?->opd_id) {
             abort(403, 'Dokumen RKA ini bukan milik OPD Anda.');

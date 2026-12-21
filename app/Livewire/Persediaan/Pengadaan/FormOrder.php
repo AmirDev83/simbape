@@ -12,6 +12,7 @@ use App\Models\Rekanan;
 use App\Models\RencanaAnggaran;
 use App\Models\RencanaAnggaranDetail;
 use App\Services\UserActivityLogger;
+use App\Support\NomorDokumen;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
@@ -74,7 +75,7 @@ class FormOrder extends Component
 
         $rka = null;
         if ($rkaId) {
-            $rka = RencanaAnggaran::whereIn('status', ['draft', 'diproses'])->find($rkaId);
+            $rka = RencanaAnggaran::sesuaiPptk()->whereIn('status', ['draft', 'diproses'])->find($rkaId);
             $opdId = $rka?->opd_id;
             $unitKerjaId = $rka?->unit_kerja_id;
         }
@@ -93,9 +94,13 @@ class FormOrder extends Component
             return;
         }
 
-        // PPK dicek DULU, sebelum user mengisi apa pun (RKA yg sudah mencatat PPTK boleh lanjut).
-        if (! $rka?->pptk_id && ! DataPengurusPekerjaan::ppk($this->opdId, $this->unitKerjaId)) {
-            session()->flash('error', 'PPK belum ditetapkan untuk OPD/UPT ini. Lengkapi dulu di menu Data Pengurus Pekerjaan.');
+        // PPTK dicek DULU, sebelum user mengisi apa pun.
+        if ($rka && ! $rka->pptk_id) {
+            session()->flash('error', 'Sub kegiatan ini belum punya PPTK. Tetapkan dulu lewat tombol "Tetapkan PPTK" di menu Data RKA.');
+            return;
+        }
+        if (! $rka && DataPengurusPekerjaan::daftarPptk($this->opdId, $this->unitKerjaId)->isEmpty()) {
+            session()->flash('error', 'PPTK belum ditetapkan untuk OPD/UPT ini. Lengkapi dulu di menu Data Pengurus Pekerjaan.');
             return;
         }
 
@@ -105,6 +110,7 @@ class FormOrder extends Component
             $this->rencanaAnggaranId = $rka->id;
             $this->muatBarang();
         }
+        $this->noPesanan = NomorDokumen::pesananBaru($this->opdId, $this->unitKerjaId, date('Y'));
         $this->isModalOpen = true;
     }
 
@@ -221,27 +227,21 @@ class FormOrder extends Component
             'jenis' => 'Jenis',
         ]);
 
-        $rka = RencanaAnggaran::where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->rencanaAnggaranId);
+        $this->noPesanan = trim($this->noPesanan);
+        if (NomorDokumen::terpakai('no_pesanan', $this->noPesanan, (int) $this->opdId, $this->unitKerjaId, date('Y', strtotime($this->tglPesanan)))) {
+            $this->addError('noPesanan', 'No Pesanan sudah dipakai pesanan lain tahun ini.');
+            return;
+        }
+
+        $rka = RencanaAnggaran::sesuaiPptk()->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->find($this->rencanaAnggaranId);
         if (! $rka || ! in_array($rka->status, ['draft', 'diproses'], true)) {
             $this->addError('rencanaAnggaranId', 'RKA tidak valid atau sudah tidak bisa dipakai.');
             return;
         }
 
-        // RKA hasil import belum punya PPTK (PPK saat itu belum ditetapkan). Order butuh PPTK, jadi
-        // diisi dari PPK OPD/UPT yg berlaku SEKARANG (pola snapshot sama dgn RKA: dicatat sekali, tak
-        // ikut berubah bila PPK diganti kemudian). PPK belum ditetapkan = tolak dgn pesan jelas.
         if (! $rka->pptk_id) {
-            $ppk = DataPengurusPekerjaan::where('opd_id', $rka->opd_id)
-                ->where('unit_kerja_id', $rka->unit_kerja_id)
-                ->where('jabatan', 'ppk')
-                ->first();
-
-            if (! $ppk) {
-                $this->addError('rencanaAnggaranId', 'PPK belum ditetapkan untuk OPD/UPT ini. Lengkapi dulu di menu Data Pengurus Pekerjaan.');
-                return;
-            }
-
-            $rka->update(['pptk_id' => $ppk->pegawai_id]);
+            $this->addError('rencanaAnggaranId', 'Sub kegiatan ini belum punya PPTK. Tetapkan dulu di menu Data RKA.');
+            return;
         }
 
         // Guard 2 lapis, RE-CEK FRESH dari DB (jangan percaya staging client
@@ -394,10 +394,10 @@ class FormOrder extends Component
         $rkaTersedia = collect();
         $rekananList = collect();
         if ($this->isModalOpen) {
-            $rkaAktif = RencanaAnggaran::where('opd_id', $this->opdId)
+            $rkaAktif = RencanaAnggaran::sesuaiPptk()->where('opd_id', $this->opdId)
                 ->where('unit_kerja_id', $this->unitKerjaId)
                 ->whereIn('status', ['draft', 'diproses'])
-                ->with('subKegiatan')
+                ->with(['subKegiatan', 'kodeAnggaran', 'sumberDana'])
                 ->orderByDesc('id')
                 ->get();
 
@@ -415,14 +415,14 @@ class FormOrder extends Component
 
             $rkaTersedia = $rkaAktif
                 ->filter(fn ($r) => (float) $r->pagu_anggaran - (float) ($dipesanPerRka[$r->id] ?? 0) > 0)
-                ->map(fn ($r) => tap($r, fn ($r) => $r->nama = "{$r->no_rka} - {$r->subKegiatan?->nama}"));
+                ->map(fn ($r) => tap($r, fn ($r) => $r->nama = "{$r->no_rka} - {$r->subKegiatan?->nama} -- {$r->kodeAnggaran?->nama} ({$r->sumberDana?->nama})"));
         }
 
         // Konteks RKA terpilih (kegiatan/PPTK/sisa pagu) -- ditampilkan di
         // modal Tambah begitu RKA dipilih, biar operator langsung yakin
         // sudah pilih RKA yang benar SEBELUM masuk ke pemilihan barang.
         $rkaTerpilih = $this->rencanaAnggaranId
-            ? RencanaAnggaran::with(['subKegiatan', 'kodeAnggaran', 'pptk'])
+            ? RencanaAnggaran::sesuaiPptk()->with(['subKegiatan', 'kodeAnggaran', 'pptk'])
                 ->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)
                 ->find($this->rencanaAnggaranId)
             : null;
@@ -449,7 +449,7 @@ class FormOrder extends Component
             ->map(fn ($r) => tap($r, fn ($r) => $r->nama = $r->nama_perusahaan));
 
         return view('livewire.persediaan.pengadaan.form-order', [
-            'namaPptk' => $rkaTerpilih ? ($rkaTerpilih->pptk?->nama ?? DataPengurusPekerjaan::ppk($this->opdId, $this->unitKerjaId)?->pegawai?->nama) : null,
+            'namaPptk' => $rkaTerpilih?->pptk?->nama,
             'rkaTersedia' => $rkaTersedia,
             'itemRka' => $itemRka,
             'jumlahDipilih' => $jumlahDipilih,

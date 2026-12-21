@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\Ruangan;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Opd;
 use App\Models\Ruangan;
@@ -25,12 +26,12 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction, WithPagination;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]

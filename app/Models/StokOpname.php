@@ -149,6 +149,34 @@ class StokOpname extends Model
     }
 
     /**
+     * Koreksi mutasi KELUAR pada bulan tertentu ($kuantitas/$nilai negatif =
+     * barang dikembalikan), lalu rantai saldo bulan-bulan SESUDAHNYA dihitung
+     * ulang supaya saldo awalnya ikut benar.
+     */
+    public static function koreksiKeluar(int $tahun, int $bulan, int $opdId, ?int $unitKerjaId, Barang $barang, float $kuantitas, float $nilai, float $hargaSatuan, int $userId): void
+    {
+        self::upsertMutasi(
+            $tahun, $bulan, $opdId, $unitKerjaId, $barang->id, 'keluar', $kuantitas, $nilai,
+            $barang->nama, $barang->satuan, $barang->jenisBarang?->nama, $hargaSatuan, $userId,
+        );
+
+        $sebelum = null;
+        $rows = self::where('opd_id', $opdId)->where('unit_kerja_id', $unitKerjaId)->where('barang_id', $barang->id)
+            ->orderBy('tahun_anggaran')->orderBy('bulan')->get();
+
+        foreach ($rows as $row) {
+            if ($sebelum && sprintf('%04d%02d', $row->tahun_anggaran, $row->bulan) > sprintf('%04d%02d', $tahun, $bulan)) {
+                $row->qty_awal = $sebelum->qty_akhir;
+                $row->nilai_awal = $sebelum->nilai_akhir;
+                $row->qty_akhir = $row->qty_awal + $row->qty_masuk - $row->qty_keluar;
+                $row->nilai_akhir = $row->nilai_awal + $row->nilai_masuk - $row->nilai_keluar;
+                $row->save();
+            }
+            $sebelum = $row;
+        }
+    }
+
+    /**
      * Stok TERKINI per barang di 1 OPD/UPT -- baris (tahun,bulan) TERAKHIR
      * per barang_id (bukan SUM semua baris, krn `qty_akhir` per baris sudah
      * saldo berjalan berkat carry-forward `upsertMutasi()` di atas). Dipakai

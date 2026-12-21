@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\StokOpname;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Opd;
 use App\Models\StokOpname as StokOpnameModel;
@@ -18,12 +19,12 @@ use Livewire\Component;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]

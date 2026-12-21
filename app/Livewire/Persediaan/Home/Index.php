@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\Home;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Models\Opd;
 use App\Models\PemakaianBarang;
 use App\Models\PenerimaanBarang;
@@ -20,10 +21,10 @@ use Livewire\Component;
  */
 class Index extends Component
 {
-    #[Url]
+    use PakaiOpdAktif;
+
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\LaporanPersediaan;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Exports\LaporanPersediaanExport;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Opd;
@@ -19,12 +20,12 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     #[Url]

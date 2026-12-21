@@ -35,7 +35,11 @@ class Index extends Component
 
         $this->validate([
             'username' => 'required|string|max:50|unique:pengguna,username,' . $pengguna->id,
-            'password_baru' => 'required|string|min:8|confirmed',
+            'password_baru' => ['required', 'string', 'min:8', 'confirmed', function ($atribut, $nilai, $gagal) use ($pengguna) {
+                if (Hash::check($nilai, $pengguna->password)) {
+                    $gagal('Password baru tidak boleh sama dengan password sementara.');
+                }
+            }],
         ], [], ['password_baru' => 'Password Baru']);
 
         DB::table('pengguna')->where('id', $pengguna->id)->update([

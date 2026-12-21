@@ -42,8 +42,11 @@ class Index extends Component
         $this->sudahDicari = true;
 
         // 1. Cek dulu apakah pegawai dengan NIP ini sudah ada di master lokal
-        $existing = Pegawai::where('nip', $this->nip)->first();
+        $existing = Pegawai::withTrashed()->where('nip', $this->nip)->first();
         if ($existing) {
+            if ($existing->trashed()) {
+                $existing->restore();
+            }
             $this->pilih($existing->id, $existing->nama);
             return;
         }
@@ -107,7 +110,7 @@ class Index extends Component
             return;
         }
 
-        $pegawai = Pegawai::updateOrCreate(
+        $pegawai = Pegawai::withTrashed()->updateOrCreate(
             ['simpeg_id' => $data['simpeg_id'] ?? null],
             [
                 'nip' => $data['nip'] ?? $this->nip,

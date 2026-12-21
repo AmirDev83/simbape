@@ -2,12 +2,15 @@
 
 namespace App\Livewire\Persediaan\DataPejabat;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Models\DataPejabat;
+use App\Models\DataPengurusPekerjaan;
 use App\Models\Opd;
 use App\Models\Pegawai;
 use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
 use App\Livewire\Concerns\ChecksMenuAction;
+use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -21,20 +24,29 @@ use Livewire\Component;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     public $pejabatId;
     public $pimpinanPegawaiId;
     public $bendaharaPegawaiId;
+    public $pimpinanJabatan = '';
+    public $bendaharaJabatan = '';
+
+    // ── Tambah Pegawai langsung dari halaman ini ──
+    public bool $pegawaiModalOpen = false;
+    public string $isiUntuk = 'pimpinan';
+    public int $pegawaiKeySeq = 0;
 
     public function mount(): void
     {
+        // Hook trait baru jalan SESUDAH mount(), padahal datanya dimuat di sini.
+        $this->pakaiOpdAktif();
         $this->muatDataPejabat();
     }
 
@@ -67,6 +79,11 @@ class Index extends Component
         $this->pejabatId = $item?->id;
         $this->pimpinanPegawaiId = $item?->pimpinan_pegawai_id;
         $this->bendaharaPegawaiId = $item?->bendahara_pegawai_id;
+
+        $unit = $this->unitKerjaId ? UnitKerja::find($this->unitKerjaId) : ($this->opdId ? Opd::find($this->opdId) : null);
+        $bawaan = fn (string $k) => $unit ? DataPengurusPekerjaan::jabatanBawaan($k, $unit->nama, (bool) $this->unitKerjaId) : '';
+        $this->pimpinanJabatan = $item?->pimpinan_jabatan ?: $bawaan('pimpinan');
+        $this->bendaharaJabatan = $item?->bendahara_jabatan ?: $bawaan('bendahara');
     }
 
     public function render()
@@ -98,6 +115,30 @@ class Index extends Component
         ])->layout('layouts.app');
     }
 
+    public function bukaPegawai(string $untuk): void
+    {
+        if (! $this->izinkanRute('persediaan.data-pegawai.index', 'boleh_tambah')) {
+            session()->flash('error', 'Anda tidak memiliki izin menambah Data Pegawai.');
+            return;
+        }
+        if (! $this->opdId) {
+            session()->flash('error', 'Pilih OPD dulu.');
+            return;
+        }
+
+        $this->isiUntuk = $untuk === 'bendahara' ? 'bendahara' : 'pimpinan';
+        $this->pegawaiKeySeq++; // pemilih pegawai dimuat ulang tiap dibuka
+        $this->pegawaiModalOpen = true;
+    }
+
+    #[On('pegawai-dipilih')]
+    public function pegawaiDitambahkan($pegawaiId): void
+    {
+        $this->{$this->isiUntuk . 'PegawaiId'} = $pegawaiId;
+        $this->pegawaiModalOpen = false;
+        session()->flash('success', 'Pegawai ditambahkan dan dipilih. Klik Simpan.');
+    }
+
     public function simpan()
     {
         if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
@@ -110,8 +151,10 @@ class Index extends Component
         }
 
         $this->validate([
-            'pimpinanPegawaiId' => 'nullable|exists:pegawai,id',
-            'bendaharaPegawaiId' => 'nullable|exists:pegawai,id',
+            'pimpinanPegawaiId' => 'nullable|exists:pegawai,id,deleted_at,NULL',
+            'bendaharaPegawaiId' => 'nullable|exists:pegawai,id,deleted_at,NULL',
+            'pimpinanJabatan' => 'nullable|string|max:200',
+            'bendaharaJabatan' => 'nullable|string|max:200',
         ]);
 
         DataPejabat::updateOrCreate(
@@ -119,6 +162,8 @@ class Index extends Component
             [
                 'pimpinan_pegawai_id' => $this->pimpinanPegawaiId ?: null,
                 'bendahara_pegawai_id' => $this->bendaharaPegawaiId ?: null,
+                'pimpinan_jabatan' => trim((string) $this->pimpinanJabatan) ?: null,
+                'bendahara_jabatan' => trim((string) $this->bendaharaJabatan) ?: null,
                 'dibuat_oleh' => auth()->id(),
             ]
         );

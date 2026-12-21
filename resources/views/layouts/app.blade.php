@@ -34,11 +34,13 @@
         if (!auth()->user()->isSuperAdmin()) {
             $userMenuIds = \Illuminate\Support\Facades\DB::table('level_menu')
                 ->where('level_id', auth()->user()->level_id)
+                ->where('boleh_lihat', true)
                 ->pluck('menu_id')
                 ->toArray();
-            // Selalu sertakan menu parent (grup) agar bisa ditampilkan
-            $semuaMenu = $semuaMenu->filter(fn($m) => $m->induk_id === null || in_array($m->id, $userMenuIds))
-                // Menu induk selalu tampil; Import RKA khusus Super Admin, jadi disaring.
+            // Grup tampil kalau punya anak yang boleh dilihat; menu lain harus diberi izin.
+            $indukTerpakai = $semuaMenu->filter(fn($m) => $m->induk_id && in_array($m->id, $userMenuIds))->pluck('induk_id')->all();
+            $semuaMenu = $semuaMenu->filter(fn($m) => in_array($m->id, $userMenuIds) || in_array($m->id, $indukTerpakai))
+                // Import RKA khusus Super Admin.
                 ->reject(fn($m) => $m->nama_rute === 'persediaan.import-rka.index');
         }
 
@@ -225,7 +227,9 @@
                         Ganti Modul
                     </a>
 
-                    @if(auth()->user()->pegawai && auth()->user()->pegawai->opd)
+                    @if(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin())
+                        <livewire:shared.opd-aktif.index />
+                    @elseif(auth()->user()->pegawai && auth()->user()->pegawai->opd)
                     <div class="hidden md:flex items-center px-3 py-1.5 rounded-full bg-slate-500/10 text-slate-600 text-xs font-medium border border-slate-200">
                         {{ auth()->user()->pegawai->opd->nama }} 
                         @if(auth()->user()->pegawai->unitKerja) &mdash; {{ auth()->user()->pegawai->unitKerja->nama }} @endif

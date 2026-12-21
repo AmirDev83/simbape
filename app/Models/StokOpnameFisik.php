@@ -47,7 +47,7 @@ class StokOpnameFisik extends Model
 
     public function pengurusBarang(): BelongsTo
     {
-        return $this->belongsTo(Pegawai::class, 'pengurus_barang_id');
+        return $this->belongsTo(Pegawai::class, 'pengurus_barang_id')->withTrashed();
     }
 
     public function diselesaikanOleh(): BelongsTo

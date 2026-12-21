@@ -74,7 +74,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center text-slate-500 text-sm py-8">Belum ada OPD/UPT yang membuka Stok Opname tahun {{ $tahun }}.</td></tr>
+                        <tr><td colspan="7" class="text-center text-slate-500 text-sm py-8">Belum ada OPD/UPT yang membuka Stok Opname tahun {{ $tahun }}. Stok Opname diisi oleh operator OPD/UPT: menu Laporan &gt; Stok Opname &gt; tombol Buka Stok Opname.</td></tr>
                     @endforelse
                 </tbody>
             </table>

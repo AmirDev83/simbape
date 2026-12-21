@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Persediaan\PanitiaPenerimaBarang;
 
+use App\Livewire\Concerns\PakaiOpdAktif;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\Opd;
 use App\Models\PanitiaPph;
@@ -24,12 +25,12 @@ use Livewire\Component;
  */
 class Index extends Component
 {
+    use PakaiOpdAktif;
+
     use ChecksMenuAction;
 
-    #[Url]
     public $opdId = null;
 
-    #[Url]
     public $unitKerjaId = null;
 
     public $noSk;
@@ -142,7 +143,7 @@ class Index extends Component
         }
 
         $this->validate([
-            'pegawaiId' => 'required|exists:pegawai,id',
+            'pegawaiId' => 'required|exists:pegawai,id,deleted_at,NULL',
             'jabatanPanitia' => 'required|in:ketua,sekretaris,anggota',
         ]);
 
