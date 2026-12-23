@@ -80,7 +80,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $items->links() }}</div>
+        <x-paginasi :paginator="$items" satuan="rekanan" />
     </div>
 
     {{-- `x-show`+Alpine `@entangle` (2026-08-10, konversi dari `@if($isModalOpen)`,

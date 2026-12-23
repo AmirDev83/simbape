@@ -61,6 +61,6 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $unitKerjas->links() }}</div>
+        <x-paginasi :paginator="$unitKerjas" satuan="unit kerja" />
     </div>
 </div>

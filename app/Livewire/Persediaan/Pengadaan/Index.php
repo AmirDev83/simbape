@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -55,7 +56,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use ChecksMenuAction, HitungSisaRka, WithPagination;
+    use ChecksMenuAction, HitungSisaRka, WithPagination, DenganPerPage;
 
     /** Order baru disimpan lewat FormOrder -> tampilkan panel detailnya. */
     #[On('order-dibuat')]
@@ -346,7 +347,7 @@ class Index extends Component
                 ->withCount('item')
                 ->with(['rekanan', 'pptk', 'rencanaAnggaran.subKegiatan'])
                 ->orderByDesc('id')
-                ->paginate(10);
+                ->paginate($this->perPage);
 
         }
 

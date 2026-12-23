@@ -5,6 +5,7 @@ namespace App\Livewire\Administrator\Opd;
 use App\Livewire\Concerns\ChecksMenuAction;
 use App\Services\UserActivityLogger;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +23,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
 
@@ -65,7 +66,7 @@ class Index extends Component
                       ->orWhere('kode', 'like', '%' . $this->search . '%');
             })
             ->orderBy('kode')
-            ->paginate(10);
+            ->paginate($this->perPage);
 
         return view('livewire.administrator.opd.index', [
             'opds' => $opds,

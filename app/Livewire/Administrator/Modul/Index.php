@@ -3,6 +3,7 @@
 namespace App\Livewire\Administrator\Modul;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 use App\Services\UserActivityLogger;
@@ -10,7 +11,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
 
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $isModalOpen = false;
@@ -47,7 +48,7 @@ class Index extends Component
                       ->orWhere('kode', 'like', '%' . $this->search . '%');
             })
             ->orderBy('no_urut')
-            ->paginate(10);
+            ->paginate($this->perPage);
 
         return view('livewire.administrator.modul.index', [
             'moduls' => $moduls

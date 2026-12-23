@@ -16,6 +16,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -42,7 +43,7 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class Index extends Component
 {
-    use ChecksMenuAction, WithPagination;
+    use ChecksMenuAction, WithPagination, DenganPerPage;
 
     public $opdId = null;
 
@@ -400,7 +401,7 @@ class Index extends Component
             ->where('tahun', $this->tahun)
             ->withCount('item')
             ->orderByDesc('id')
-            ->paginate(15);
+            ->paginate($this->perPage);
 
         $detail = $this->detailId ? StokOpnameFisik::with(['opd', 'unitKerja', 'pengurusBarang', 'item.barang.jenisBarang'])->find($this->detailId) : null;
         $tolakSesi = $this->tolakId ? StokOpnameFisik::with(['opd', 'unitKerja'])->find($this->tolakId) : null;

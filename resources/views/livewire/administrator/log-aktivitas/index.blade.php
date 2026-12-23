@@ -102,7 +102,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $logs->links() }}</div>
+        <x-paginasi :paginator="$logs" satuan="aktivitas" />
     </div>
 
     {{-- Modal Detail Log --}}

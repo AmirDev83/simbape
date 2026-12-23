@@ -3,6 +3,7 @@
 namespace App\Livewire\Administrator\UnitKerja;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 class Index extends Component
 {
-    use WithPagination;
+    use WithPagination, DenganPerPage;
 
     public $search = '';
     public $filterOpd = '';
@@ -51,7 +52,7 @@ class Index extends Component
         // OPD-scoped murni lihat semua unit_kerja di bawah opd-nya.
         $user->applyScopeToUnitKerjaTable($query, 'unit_kerja.opd_id', 'unit_kerja.id');
 
-        $unitKerjas = $query->orderBy('opd.kode')->orderBy('unit_kerja.kode')->paginate(10);
+        $unitKerjas = $query->orderBy('opd.kode')->orderBy('unit_kerja.kode')->paginate($this->perPage);
 
         $opdScope = $user->opdScopeId();
         $opdDropdownScope = $opdScope ?: ($user->unitKerjaScopeId() ? $user->pegawai?->opd_id : null);

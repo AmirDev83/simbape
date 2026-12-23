@@ -6,12 +6,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /** Menu "Import RKA" (Super Admin): riwayat import + tombol buka modal `ImportRka`. */
 class Riwayat extends Component
 {
-    use WithPagination;
+    use WithPagination, DenganPerPage;
 
     public function mount(): void
     {
@@ -51,7 +52,7 @@ class Riwayat extends Component
                 ->leftJoin('pegawai', 'pegawai.id', '=', 'pengguna.pegawai_id')
                 ->select('r.*', 'pengguna.username', 'pegawai.nama as nama_pegawai')
                 ->orderByDesc('r.id')
-                ->paginate(10),
+                ->paginate($this->perPage),
         ])->layout('layouts.app');
     }
 }

@@ -215,7 +215,7 @@
             
             {{-- Top Navbar --}}
             <header class="h-16 glass border-b border-slate-200/60 flex items-center justify-between px-4 sm:px-6 shrink-0 z-10 sticky top-0">
-                <div class="flex items-center gap-4">
+                <div class="flex items-center gap-4 flex-1 min-w-0">
                     <button @click="sidebarOpen = !sidebarOpen" class="text-slate-500 hover:text-slate-800 focus:outline-none">
                         <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
@@ -228,7 +228,9 @@
                     </a>
 
                     @if(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin())
-                        <livewire:shared.opd-aktif.index />
+                        @if(strtolower($activeModule->kode) === 'persediaan')
+                            <livewire:shared.opd-aktif.index />
+                        @endif
                     @elseif(auth()->user()->pegawai && auth()->user()->pegawai->opd)
                     <div class="hidden md:flex items-center px-3 py-1.5 rounded-full bg-slate-500/10 text-slate-600 text-xs font-medium border border-slate-200">
                         {{ auth()->user()->pegawai->opd->nama }} 
@@ -238,11 +240,6 @@
                 </div>
 
                 <div class="flex items-center gap-4 sm:gap-6">
-                    <button class="text-slate-500 hover:text-slate-800 relative">
-                        <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-                        <span class="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-bg-secondary"></span>
-                    </button>
-
                     <div class="relative" x-data="{ menuOpen: false }">
                         <button @click="menuOpen = !menuOpen" @click.outside="menuOpen = false" class="flex items-center gap-2 focus:outline-none">
                             <div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-sm font-bold text-white shadow-lg">

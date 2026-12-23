@@ -3,6 +3,7 @@
 namespace App\Livewire\Administrator\Pengguna;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Livewire\Attributes\On;
 use App\Models\Level;
@@ -15,7 +16,7 @@ use App\Services\UserActivityLogger;
 
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     /** Username akun sistem/developer yang disembunyikan dari daftar Pengguna. */
     private const AKUN_SISTEM = ['programmer'];
@@ -58,7 +59,7 @@ class Index extends Component
         // di daftar siapa pun -- bukan akun pegawai yg dikelola lewat sini.
         $query->whereNotIn('pengguna.username', self::AKUN_SISTEM);
 
-        $penggunas = $query->orderBy('pengguna.username')->paginate(10);
+        $penggunas = $query->orderBy('pengguna.username')->paginate($this->perPage);
 
         return view('livewire.administrator.pengguna.index', [
             'penggunas' => $penggunas,

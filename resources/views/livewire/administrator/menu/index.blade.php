@@ -107,9 +107,7 @@
             </table>
         </div>
         
-        <div class="mt-4">
-            {{ $menus->links() }}
-        </div>
+        <x-paginasi :paginator="$menus" satuan="menu" />
     </div>
 
     {{-- Modal Form -- `x-show`+Alpine `@entangle` (2026-08-10, konversi dari

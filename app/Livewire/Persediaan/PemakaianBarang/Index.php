@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -40,7 +41,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use ChecksMenuAction, WithPagination;
+    use ChecksMenuAction, WithPagination, DenganPerPage;
 
     public $opdId = null;
 
@@ -202,7 +203,7 @@ class Index extends Component
                 ->withCount('item')
                 ->with(['ruangan', 'penerima'])
                 ->orderByDesc('id')
-                ->paginate(10);
+                ->paginate($this->perPage);
         }
 
         // Barang dipilih HANYA dari yg py stok tersedia (qty_akhir>0) --

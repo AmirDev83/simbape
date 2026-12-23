@@ -7,6 +7,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -21,7 +22,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $isModalOpen = false;
@@ -63,7 +64,7 @@ class Index extends Component
 
         auth()->user()->applyScope($query, 'pegawai.opd_id', 'pegawai.unit_kerja_id');
 
-        $pegawais = $query->orderBy('pegawai.nama')->paginate(15);
+        $pegawais = $query->orderBy('pegawai.nama')->paginate($this->perPage);
 
         return view('livewire.administrator.pegawai.index', [
             'pegawais' => $pegawais,

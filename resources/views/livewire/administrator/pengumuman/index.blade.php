@@ -90,7 +90,7 @@
                 </div>
             @endforelse
         </div>
-        <div class="mt-4">{{ $items->links() }}</div>
+        <x-paginasi :paginator="$items" satuan="pengumuman" />
     </div>
 
     {{-- `x-show`+Alpine `@entangle` (2026-08-10, konversi dari `@if($isModalOpen)`,

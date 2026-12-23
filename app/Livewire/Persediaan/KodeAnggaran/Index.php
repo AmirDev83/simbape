@@ -6,6 +6,7 @@ use App\Models\KodeAnggaran;
 use App\Services\UserActivityLogger;
 use App\Livewire\Concerns\ChecksMenuAction;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -27,7 +28,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $isModalOpen = false;
@@ -53,7 +54,7 @@ class Index extends Component
             });
         }
 
-        $items = $query->orderBy('kode')->paginate(20);
+        $items = $query->orderBy('kode')->paginate($this->perPage);
 
         return view('livewire.persediaan.kode-anggaran.index', [
             'items' => $items,

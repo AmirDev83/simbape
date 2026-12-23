@@ -1,4 +1,4 @@
-@props(['wireModel', 'options', 'placeholder' => 'Pilih...', 'selectedLabel' => null, 'emptyText' => 'Tidak ada data.'])
+@props(['wireModel', 'options', 'placeholder' => 'Pilih...', 'selectedLabel' => null, 'emptyText' => 'Tidak ada data.', 'fit' => false])
 
 {{--
     Dropdown di-TELEPORT ke <body> (x-teleport Alpine) + posisi dihitung
@@ -29,7 +29,7 @@
         pos: { top: 0, left: 0, width: 0 },
         bukaDropdown() {
             const r = this.$refs.tombol.getBoundingClientRect();
-            this.pos = { top: r.bottom + 4, left: r.left, width: r.width };
+            this.pos = { top: r.bottom + 4, left: r.left, width: Math.max(r.width, {{ $fit ? 384 : 0 }}) };
             this.open = true;
             this.$nextTick(() => this.$refs.search.focus());
         },

@@ -76,7 +76,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $levels->links() }}</div>
+        <x-paginasi :paginator="$levels" satuan="level" />
     </div>
 
     {{-- `x-show`+Alpine `@entangle` (2026-08-10, konversi dari `@if($isModalOpen)`,

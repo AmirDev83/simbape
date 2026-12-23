@@ -6,6 +6,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
 use App\Models\PeriodeStokOpname;
 use App\Services\UserActivityLogger;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -19,7 +20,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use ChecksMenuAction, WithPagination;
+    use ChecksMenuAction, WithPagination, DenganPerPage;
 
     public $isModalOpen = false;
     public $periodeId;
@@ -30,7 +31,7 @@ class Index extends Component
 
     public function render()
     {
-        $daftar = PeriodeStokOpname::orderByDesc('tahun')->paginate(10);
+        $daftar = PeriodeStokOpname::orderByDesc('tahun')->paginate($this->perPage);
 
         return view('livewire.administrator.pengaturan.index', [
             'daftar' => $daftar,

@@ -97,7 +97,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $pegawais->links() }}</div>
+        <x-paginasi :paginator="$pegawais" satuan="pegawai" />
     </div>
 
     {{-- Modal Edit -- `x-show`+Alpine `@entangle` (2026-08-10, konversi dari

@@ -61,8 +61,6 @@
             </table>
         </div>
 
-        <div class="mt-4">
-            {{ $opds->links() }}
-        </div>
+        <x-paginasi :paginator="$opds" satuan="OPD" />
     </div>
 </div>

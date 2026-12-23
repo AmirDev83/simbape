@@ -3,6 +3,7 @@
 namespace App\Livewire\Administrator\Pengumuman;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Livewire\WithFileUploads;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +20,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
  */
 class Index extends Component
 {
-    use WithPagination, WithFileUploads, ChecksMenuAction;
+    use WithPagination, DenganPerPage, WithFileUploads, ChecksMenuAction;
 
     public $search = '';
     public $filterKategori = '';
@@ -57,7 +58,7 @@ class Index extends Component
             })
             ->when($this->filterKategori, fn ($q) => $q->where('pengumuman.kategori', $this->filterKategori))
             ->orderByDesc('pengumuman.created_at')
-            ->paginate(10);
+            ->paginate($this->perPage);
 
         return view('livewire.administrator.pengumuman.index', [
             'items' => $items,

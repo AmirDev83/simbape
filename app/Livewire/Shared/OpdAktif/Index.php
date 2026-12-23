@@ -37,8 +37,8 @@ class Index extends Component
         abort_unless(auth()->user()->isSuperAdmin() || auth()->user()->isAdmin(), 403);
         OpdAktif::simpan($opdId, $unitKerjaId);
 
-        // Muat ulang penuh supaya semua isian halaman ikut OPD yang baru.
-        $this->redirect($this->kembaliKe);
+        // Muat ulang halaman (lewat wire:navigate supaya kartu "Memuat halaman..." tampil) agar semua isian ikut OPD yang baru.
+        $this->redirect($this->kembaliKe, navigate: true);
     }
 
     public function render()

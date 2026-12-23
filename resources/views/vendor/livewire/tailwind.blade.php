@@ -1,46 +1,23 @@
 @php
-    $scroll = "(\$el.closest('body') || document.querySelector('body')).scrollIntoView()";
-    $nama = $paginator->getPageName();
     $angka = fn ($n) => number_format((int) $n, 0, ',', '.');
-    $kotak = 'px-3.5 py-2 text-sm border-l border-slate-200 first:border-l-0';
-    $aktif = $kotak . ' bg-primary text-white font-semibold';
-    $biasa = $kotak . ' bg-white text-slate-600 hover:bg-slate-50';
-    $mati = $kotak . ' bg-white text-slate-400 cursor-default';
+    $nama = $paginator->getPageName();
+    $tombol = 'inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white';
 @endphp
 
+{{-- Cadangan untuk ->links() yang belum memakai <x-paginasi> (tanpa pilihan "Baris"). Gaya sama: "1–25 dari N · ‹ 1 / 13 ›". --}}
 <div>
-    @if ($paginator->hasPages())
-        <nav role="navigation" aria-label="Halaman" class="flex flex-wrap items-center justify-between gap-3">
-            <p class="text-sm text-slate-600">Menampilkan {{ $angka($paginator->firstItem()) }} sampai {{ $angka($paginator->lastItem()) }} dari {{ $angka($paginator->total()) }} entri</p>
+    @if ($paginator->total() > 0)
+        <nav role="navigation" aria-label="Halaman" class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-3 text-sm text-slate-600">
+            <p>{{ $angka($paginator->firstItem()) }}–{{ $angka($paginator->lastItem()) }} dari {{ $angka($paginator->total()) }} data</p>
 
-            <div class="inline-flex flex-wrap overflow-hidden rounded-lg border border-slate-200 shadow-sm">
-                @if ($paginator->onFirstPage())
-                    <span class="{{ $mati }}">Sebelumnya</span>
-                @else
-                    <button type="button" wire:click="previousPage('{{ $nama }}')" x-on:click="{{ $scroll }}" class="{{ $biasa }}">Sebelumnya</button>
-                @endif
-
-                @foreach ($elements as $element)
-                    @if (is_string($element))
-                        <span class="{{ $mati }}">{{ $element }}</span>
-                    @else
-                        @foreach ($element as $page => $url)
-                            <span wire:key="paginator-{{ $nama }}-page{{ $page }}" class="contents">
-                                @if ($page == $paginator->currentPage())
-                                    <span aria-current="page" class="{{ $aktif }}">{{ $angka($page) }}</span>
-                                @else
-                                    <button type="button" wire:click="gotoPage({{ $page }}, '{{ $nama }}')" x-on:click="{{ $scroll }}" class="{{ $biasa }}">{{ $angka($page) }}</button>
-                                @endif
-                            </span>
-                        @endforeach
-                    @endif
-                @endforeach
-
-                @if ($paginator->hasMorePages())
-                    <button type="button" wire:click="nextPage('{{ $nama }}')" x-on:click="{{ $scroll }}" class="{{ $biasa }}">Selanjutnya</button>
-                @else
-                    <span class="{{ $mati }}">Selanjutnya</span>
-                @endif
+            <div class="flex items-center gap-2">
+                <button type="button" wire:click="previousPage('{{ $nama }}')" @disabled($paginator->onFirstPage()) aria-label="Halaman sebelumnya" class="{{ $tombol }}">
+                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.7 5.3a1 1 0 0 1 0 1.4L9.4 10l3.3 3.3a1 1 0 1 1-1.4 1.4l-4-4a1 1 0 0 1 0-1.4l4-4a1 1 0 0 1 1.4 0Z" clip-rule="evenodd"/></svg>
+                </button>
+                <span class="min-w-[4.5rem] text-center font-medium text-slate-800">{{ $angka($paginator->currentPage()) }} / {{ $angka($paginator->lastPage()) }}</span>
+                <button type="button" wire:click="nextPage('{{ $nama }}')" @disabled(! $paginator->hasMorePages()) aria-label="Halaman berikutnya" class="{{ $tombol }}">
+                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.3 14.7a1 1 0 0 1 0-1.4l3.3-3.3-3.3-3.3a1 1 0 0 1 1.4-1.4l4 4a1 1 0 0 1 0 1.4l-4 4a1 1 0 0 1-1.4 0Z" clip-rule="evenodd"/></svg>
+                </button>
             </div>
         </nav>
     @endif

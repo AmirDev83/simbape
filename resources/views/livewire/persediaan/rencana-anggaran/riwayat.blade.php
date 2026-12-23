@@ -58,9 +58,7 @@
                 </tbody>
             </table>
         </div>
-        @if($daftar->hasPages())
-            <div class="mt-3">{{ $daftar->links() }}</div>
-        @endif
+        <x-paginasi :paginator="$daftar" satuan="riwayat import" />
     </div>
 
     <livewire:persediaan.rencana-anggaran.import-rka />

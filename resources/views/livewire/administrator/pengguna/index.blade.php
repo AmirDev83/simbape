@@ -95,7 +95,7 @@
                 </tbody>
             </table>
         </div>
-        <div class="mt-4">{{ $penggunas->links() }}</div>
+        <x-paginasi :paginator="$penggunas" satuan="pengguna" />
     </div>
 
     <div x-data="{ show: @entangle('isModalOpen') }" x-show="show" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4 overflow-y-auto">

@@ -10,6 +10,7 @@ use App\Models\UnitKerja;
 use App\Services\UserActivityLogger;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -28,7 +29,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use ChecksMenuAction, WithPagination;
+    use ChecksMenuAction, WithPagination, DenganPerPage;
 
     public $opdId = null;
 
@@ -94,7 +95,7 @@ class Index extends Component
                 });
             }
 
-            $daftar = $query->orderBy('nama')->paginate(10);
+            $daftar = $query->orderBy('nama')->paginate($this->perPage);
         }
 
         return view('livewire.persediaan.ruangan.index', [

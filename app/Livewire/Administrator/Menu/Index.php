@@ -3,6 +3,7 @@
 namespace App\Livewire\Administrator\Menu;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 use App\Services\UserActivityLogger;
@@ -10,7 +11,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
 
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $filterModul = '';
@@ -76,7 +77,7 @@ class Index extends Component
         $menus = $query->orderBy('menu.modul_id')
                       ->orderBy('menu.induk_id')
                       ->orderBy('menu.no_urut')
-                      ->paginate(15);
+                      ->paginate($this->perPage);
 
         $moduls = DB::table('modul')->orderBy('no_urut')->get();
         

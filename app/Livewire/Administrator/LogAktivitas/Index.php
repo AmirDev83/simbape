@@ -3,13 +3,14 @@
 namespace App\Livewire\Administrator\LogAktivitas;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 use App\Livewire\Concerns\ChecksMenuAction;
 
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $filterAksi = '';
@@ -43,7 +44,7 @@ class Index extends Component
             $query->whereDate('created_at', $this->filterTanggal);
         }
 
-        $logs = $query->paginate(20);
+        $logs = $query->paginate($this->perPage);
 
         $detailLog = $this->detailLogId ? DB::table('log_aktivitas')->find($this->detailLogId) : null;
         $nilaiLama = $detailLog?->nilai_lama ? json_decode($detailLog->nilai_lama, true) : null;

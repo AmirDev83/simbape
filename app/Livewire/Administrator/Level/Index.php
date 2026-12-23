@@ -6,6 +6,7 @@ use App\Services\UserActivityLogger;
 use App\Livewire\Concerns\ChecksMenuAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -24,7 +25,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     const LEVEL_INTI = ['Super Admin', 'Admin', 'Operator', 'PPTK'];
 
@@ -53,7 +54,7 @@ class Index extends Component
         $levels = DB::table('level')
             ->where('nama', 'like', '%' . $this->search . '%')
             ->orderBy('nama')
-            ->paginate(15);
+            ->paginate($this->perPage);
 
         $modulPerLevel = DB::table('level_modul')
             ->join('modul', 'level_modul.modul_id', '=', 'modul.id')

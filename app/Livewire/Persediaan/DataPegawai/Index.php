@@ -8,6 +8,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\On;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -22,7 +23,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
 
@@ -70,7 +71,7 @@ class Index extends Component
             $query->where('pegawai.opd_id', $this->opdId)->where('pegawai.unit_kerja_id', $this->unitKerjaId);
         }
 
-        $pegawais = $query->orderBy('pegawai.nama')->paginate(15);
+        $pegawais = $query->orderBy('pegawai.nama')->paginate($this->perPage);
 
         return view('livewire.persediaan.data-pegawai.index', [
             'pegawais' => $pegawais,

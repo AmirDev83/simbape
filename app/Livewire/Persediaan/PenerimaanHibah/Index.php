@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -44,7 +45,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use ChecksMenuAction, TambahRekananCepat, WithFileUploads, WithPagination;
+    use ChecksMenuAction, TambahRekananCepat, WithFileUploads, WithPagination, DenganPerPage;
 
     public $opdId = null;
 
@@ -203,7 +204,7 @@ class Index extends Component
                 ->withCount('item')
                 ->with(['rekanan'])
                 ->orderByDesc('id')
-                ->paginate(10);
+                ->paginate($this->perPage);
         }
 
         // Barang yang BELUM di-staging -- exclude yg sudah masuk $itemDipilih

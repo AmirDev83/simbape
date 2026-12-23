@@ -79,9 +79,7 @@
                 </tbody>
             </table>
         </div>
-        @if($daftar->hasPages())
-            <div class="mt-3 px-1">{{ $daftar->links() }}</div>
-        @endif
+        <x-paginasi :paginator="$daftar" satuan="berita acara" />
     </div>
 
     {{-- ═══ Modal Detail + Tolak ═══ --}}

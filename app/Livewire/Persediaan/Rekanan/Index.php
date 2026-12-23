@@ -6,6 +6,7 @@ use App\Services\UserActivityLogger;
 use App\Livewire\Concerns\ChecksMenuAction;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -15,7 +16,7 @@ use Livewire\WithPagination;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $isModalOpen = false;
@@ -43,7 +44,7 @@ class Index extends Component
                   ->orWhere('nama_direktur', 'like', '%' . $this->search . '%');
             })
             ->orderBy('nama_perusahaan')
-            ->paginate(10);
+            ->paginate($this->perPage);
 
         return view('livewire.persediaan.rekanan.index', [
             'items' => $items,

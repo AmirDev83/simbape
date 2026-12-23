@@ -75,9 +75,7 @@
                     </tbody>
                 </table>
             </div>
-            @if($daftar->hasPages())
-                <div class="mt-4">{{ $daftar->links() }}</div>
-            @endif
+            <x-paginasi :paginator="$daftar" satuan="ruangan" />
         </div>
     @endif
 

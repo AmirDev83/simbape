@@ -3,6 +3,7 @@
 namespace App\Livewire\Persediaan\Barang;
 
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 use Illuminate\Support\Facades\DB;
 use App\Services\UserActivityLogger;
@@ -20,7 +21,7 @@ use App\Livewire\Concerns\ChecksMenuAction;
  */
 class Index extends Component
 {
-    use WithPagination, ChecksMenuAction;
+    use WithPagination, DenganPerPage, ChecksMenuAction;
 
     public $search = '';
     public $filterJenisBarangId = '';
@@ -56,7 +57,7 @@ class Index extends Component
             })
             ->when($this->filterJenisBarangId, fn ($q) => $q->where('barang.jenis_barang_id', $this->filterJenisBarangId))
             ->orderBy('barang.nama')
-            ->paginate(10);
+            ->paginate($this->perPage);
 
         return view('livewire.persediaan.barang.index', [
             'items' => $items,

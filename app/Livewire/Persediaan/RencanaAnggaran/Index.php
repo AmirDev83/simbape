@@ -18,6 +18,7 @@ use Maatwebsite\Excel\Facades\Excel;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
+use App\Livewire\Concerns\DenganPerPage;
 use Livewire\WithPagination;
 
 /**
@@ -42,7 +43,7 @@ class Index extends Component
 {
     use PakaiOpdAktif;
 
-    use ChecksMenuAction, WithPagination;
+    use ChecksMenuAction, WithPagination, DenganPerPage;
 
     public $opdId = null;
 
@@ -313,7 +314,7 @@ class Index extends Component
                 ->withCount('detail')
                 ->with(['subKegiatan', 'kodeAnggaran', 'sumberDana', 'pptk', 'opd'])
                 ->orderByDesc('id')
-                ->paginate(10);
+                ->paginate($this->perPage);
 
         }
 
