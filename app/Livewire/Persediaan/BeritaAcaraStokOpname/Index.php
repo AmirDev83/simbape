@@ -274,6 +274,10 @@ class Index extends Component
      */
     public function simpanBaris($itemId)
     {
+        if ($this->tolakJikaTidakBoleh('boleh_ubah')) {
+            return;
+        }
+
         $item = ItemStokOpnameFisik::whereHas('stokOpnameFisik', fn ($q) => $q->where('opd_id', $this->opdId)->where('unit_kerja_id', $this->unitKerjaId)->where('status', 'buka'))->find($itemId);
         if (! $item) {
             session()->flash('error', 'Data tidak ditemukan atau sesi sudah ditutup.');

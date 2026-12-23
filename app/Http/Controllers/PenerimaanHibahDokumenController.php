@@ -43,6 +43,13 @@ class PenerimaanHibahDokumenController extends Controller
             abort(403, 'Dokumen ini bukan milik OPD Anda.');
         }
 
+        // Isolasi OPD vs UPT (CLAUDE.md, ATURAN KERAS): pengguna UPT hanya UPT-nya sendiri, pengguna OPD hanya data level-OPD (tanpa UPT).
+        if (! $bolehLihatSemua) {
+            $unitPengguna = $pengguna->unitKerjaScopeId();
+            $unitItem = $item->unit_kerja_id ? (int) $item->unit_kerja_id : null;
+            abort_unless($unitItem === $unitPengguna, 403, 'Dokumen ini bukan milik unit kerja Anda.');
+        }
+
         return $item;
     }
 }
